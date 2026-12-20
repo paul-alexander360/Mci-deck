@@ -1,0 +1,301 @@
+package com.paulalexander.mcideck
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// Colors for style A (Incident Command)
+val Ink = Color(0xFF15191D)
+val Page = Color(0xFFEEF0F2)
+val Muted = Color(0xFF5D656D)
+val Line = Color(0xFFC9CED3)
+val TagBlack = Color(0xFF1B1B1B)
+val TagRed = Color(0xFFC8312B)
+val TagYellow = Color(0xFFE9B824)
+val TagGreen = Color(0xFF2F8A4A)
+
+enum class Screen { HOME, SETTINGS, RUN, BUILD }
+
+// Small settings store. Triage system defaults to START.
+class Prefs(context: Context) {
+    private val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var triageSystem: String
+        get() = p.getString("triage_system", "START") ?: "START"
+        set(v) { p.edit().putString("triage_system", v).apply() }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val prefs = Prefs(this)
+        setContent { App(prefs) }
+    }
+}
+
+@Composable
+fun App(prefs: Prefs) {
+    var screen by remember { mutableStateOf(Screen.HOME) }
+    var system by remember { mutableStateOf(prefs.triageSystem) }
+
+    BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
+
+    // Insets handled once here so the top bar and ad space are never covered.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Ink)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .background(Page)
+    ) {
+        Box(Modifier.weight(1f)) {
+            when (screen) {
+                Screen.HOME -> HomeScreen(
+                    system = system,
+                    onRun = { screen = Screen.RUN },
+                    onBuild = { screen = Screen.BUILD },
+                    onSettings = { screen = Screen.SETTINGS }
+                )
+                Screen.SETTINGS -> SettingsScreen(
+                    system = system,
+                    onPick = { system = it; prefs.triageSystem = it },
+                    onBack = { screen = Screen.HOME }
+                )
+                Screen.RUN -> ComingNext("Run a scenario", onBack = { screen = Screen.HOME })
+                Screen.BUILD -> ComingNext("Build a patient deck", onBack = { screen = Screen.HOME })
+            }
+        }
+        AdSpace()
+    }
+}
+
+@Composable
+fun TopBar(title: String, subtitle: String?, left: String?, onLeft: (() -> Unit)?, right: @Composable () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().background(Ink).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp)) {
+        if (left != null && onLeft != null) {
+            Text(
+                "‹ $left",
+                color = Color.White,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                modifier = Modifier.clickable { onLeft() }.padding(bottom = 6.dp)
+            )
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f)) {
+                if (title == "MCI DECK") {
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color.White)) { append("MCI ") }
+                            withStyle(SpanStyle(color = TagYellow)) { append("DECK") }
+                        },
+                        fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp
+                    )
+                } else {
+                    Text(title.uppercase(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                }
+            }
+            right()
+        }
+        if (subtitle != null) {
+            Text(subtitle, color = Color(0xFFAAB1B8), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+    TagStripe()
+}
+
+@Composable
+fun TagStripe() {
+    Row(Modifier.fillMaxWidth().height(6.dp)) {
+        Box(Modifier.weight(1f).fillMaxHeight().background(Color.White))
+        Box(Modifier.weight(1f).fillMaxHeight().background(TagRed))
+        Box(Modifier.weight(1f).fillMaxHeight().background(TagYellow))
+        Box(Modifier.weight(1f).fillMaxHeight().background(TagGreen))
+    }
+}
+
+@Composable
+fun HomeScreen(system: String, onRun: () -> Unit, onBuild: () -> Unit, onSettings: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar(
+            title = "MCI DECK",
+            subtitle = "Triage training and patient builder",
+            left = null, onLeft = null,
+            right = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        system,
+                        color = Color.White,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .border(BorderStroke(1.5.dp, Color.White))
+                            .clickable { onSettings() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        "⚙",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        modifier = Modifier.clickable { onSettings() }.padding(start = 12.dp)
+                    )
+                }
+            }
+        )
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ActionCard(TagRed, "Run a scenario", null, "Get a scene, triage every patient, see your score and what you missed.", onRun)
+            ActionCard(TagBlack, "Build a patient deck", "INSTRUCTOR", "Pick the incident, patient count and colors. Print the sheets.", onBuild)
+            SectionLabel("Recent")
+            Text("No scenarios yet. Run one and it will show here.", color = Muted, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+fun ActionCard(edge: Color, title: String, badge: String?, body: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .background(Color.White)
+            .border(BorderStroke(1.5.dp, Ink))
+            .clickable { onClick() }
+    ) {
+        Box(Modifier.width(10.dp).fillMaxHeight().background(edge))
+        Column(Modifier.weight(1f).padding(start = 14.dp, top = 16.dp, bottom = 16.dp, end = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title.uppercase(), color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                if (badge != null) {
+                    Text(
+                        badge,
+                        color = TagYellow,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(start = 8.dp).background(Ink).padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(body, color = Color(0xFF4B535B), fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 5.dp))
+        }
+        Text("›", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterVertically).padding(end = 16.dp))
+    }
+}
+
+@Composable
+fun SectionLabel(text: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(text.uppercase(), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Box(Modifier.fillMaxWidth().padding(top = 5.dp).height(1.5.dp).background(Ink))
+    }
+}
+
+@Composable
+fun SettingsScreen(system: String, onPick: (String) -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar("Settings", null, "HOME", onBack)
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel("Triage system")
+            Text("Used to grade scenarios and to build patient decks.", color = Muted, fontSize = 13.sp)
+            ChoiceRow("START", "Adults. Children 1 to 8 use JumpSTART automatically.", system == "START") { onPick("START") }
+            ChoiceRow("SALT", "Sort, Assess, Lifesaving interventions, Treatment. Adds gray (Expectant).", system == "SALT") { onPick("SALT") }
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "MCI Deck version ${BuildConfig.VERSION_NAME}",
+                color = Muted,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun ChoiceRow(title: String, body: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .border(BorderStroke(if (selected) 2.5.dp else 1.5.dp, Ink))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(18.dp).border(BorderStroke(2.dp, Ink)).padding(3.dp)
+        ) {
+            if (selected) Box(Modifier.fillMaxSize().background(Ink))
+        }
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text(body, color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
+fun ComingNext(title: String, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopBar(title, null, "HOME", onBack)
+        Text("Coming in the next update.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(20.dp))
+    }
+}
+
+// Placeholder for the AdMob banner, added in a later update.
+@Composable
+fun AdSpace() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(Color(0xFFDFE2E5))
+            .border(BorderStroke(1.dp, Ink)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("AD SPACE", color = Color(0xFF7A828A), fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 2.sp)
+    }
+}

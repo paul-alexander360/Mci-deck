@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,7 +56,7 @@ val TagRed = Color(0xFFC8312B)
 val TagYellow = Color(0xFFE9B824)
 val TagGreen = Color(0xFF2F8A4A)
 
-enum class Screen { HOME, SETTINGS, RUN, BUILD }
+enum class Screen { HOME, SETTINGS, RUN, BUILD, ERROR }
 
 // Small settings store. Triage system defaults to START.
 class Prefs(context: Context) {
@@ -68,6 +69,7 @@ class Prefs(context: Context) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         enableEdgeToEdge()
         val prefs = Prefs(this)
         setContent { App(prefs) }
@@ -76,10 +78,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App(prefs: Prefs) {
-    var screen by remember { mutableStateOf(Screen.HOME) }
+    val context = LocalContext.current
+    // After a crash, open straight to the error report.
+    var screen by remember { mutableStateOf(if (CrashLog.hasUnseen(context)) Screen.ERROR else Screen.HOME) }
     var system by remember { mutableStateOf(prefs.triageSystem) }
 
-    BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
+    BackHandler(enabled = screen != Screen.HOME) {
+        screen = if (screen == Screen.ERROR) Screen.SETTINGS else Screen.HOME
+    }
 
     // Insets handled once here so the top bar and ad space are never covered.
     Column(
@@ -100,8 +106,10 @@ fun App(prefs: Prefs) {
                 Screen.SETTINGS -> SettingsScreen(
                     system = system,
                     onPick = { system = it; prefs.triageSystem = it },
+                    onErrors = { screen = Screen.ERROR },
                     onBack = { screen = Screen.HOME }
                 )
+                Screen.ERROR -> ErrorReportScreen(onBack = { screen = Screen.SETTINGS })
                 Screen.RUN -> ComingNext("Run a scenario", onBack = { screen = Screen.HOME })
                 Screen.BUILD -> ComingNext("Build a patient deck", onBack = { screen = Screen.HOME })
             }
@@ -234,7 +242,7 @@ fun SectionLabel(text: String) {
 }
 
 @Composable
-fun SettingsScreen(system: String, onPick: (String) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(system: String, onPick: (String) -> Unit, onErrors: () -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TopBar("Settings", null, "HOME", onBack)
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -242,6 +250,9 @@ fun SettingsScreen(system: String, onPick: (String) -> Unit, onBack: () -> Unit)
             Text("Used to grade scenarios and to build patient decks.", color = Muted, fontSize = 13.sp)
             ChoiceRow("START", "Adults. Children 1 to 8 use JumpSTART automatically.", system == "START") { onPick("START") }
             ChoiceRow("SALT", "Sort, Assess, Lifesaving interventions, Treatment. Adds gray (Expectant).", system == "SALT") { onPick("SALT") }
+            Spacer(Modifier.height(14.dp))
+            SectionLabel("Support")
+            ChoiceRowPlain("Error report", "If the app ever crashes, the details are saved here to copy or share.", onErrors)
             Spacer(Modifier.height(24.dp))
             Text(
                 "MCI Deck version ${BuildConfig.VERSION_NAME}",
@@ -275,6 +286,102 @@ fun ChoiceRow(title: String, body: String, selected: Boolean, onClick: () -> Uni
             Text(body, color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
+}
+
+@Composable
+fun ChoiceRowPlain(title: String, body: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .border(BorderStroke(1.5.dp, Ink))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text(body, color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+        Text("›", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+fun ErrorReportScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf(CrashLog.read(context)) }
+    var copied by remember { mutableStateOf(false) }
+    val crashedLastTime = remember { CrashLog.hasUnseen(context) }
+    remember { CrashLog.markSeen(context); true }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar("Error report", null, "SETTINGS", onBack)
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val current = report
+            if (current == null) {
+                Text("No errors recorded.", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("If MCI Deck ever closes by itself, the details will be saved here.", color = Muted, fontSize = 13.sp)
+            } else {
+                Text(
+                    if (crashedLastTime) "MCI Deck closed unexpectedly last time." else "Last saved error",
+                    color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold
+                )
+                Text("Tap COPY and paste it to Claude, or SHARE to send it.", color = Muted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SquareButton(if (copied) "COPIED" else "COPY", Ink, Color.White) {
+                        CrashLog.copy(context, current); copied = true
+                    }
+                    SquareButton("SHARE", Ink, Color.White) { CrashLog.share(context, current) }
+                    SquareButton("CLEAR", Color.White, Ink) { CrashLog.clear(context); report = null }
+                }
+                Text(
+                    current,
+                    color = Ink,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White)
+                        .border(BorderStroke(1.5.dp, Ink))
+                        .padding(12.dp)
+                )
+            }
+            // Test builds only: a button to check that error tracking works.
+            if (BuildConfig.DEBUG) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "TEST BUILD: TAP TO CRASH THE APP ON PURPOSE",
+                    color = TagRed,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .border(BorderStroke(1.5.dp, TagRed))
+                        .clickable { throw RuntimeException("Test crash from the Error report screen") }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SquareButton(label: String, fill: Color, text: Color, onClick: () -> Unit) {
+    Text(
+        label,
+        color = text,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        letterSpacing = 1.sp,
+        modifier = Modifier
+            .background(fill)
+            .border(BorderStroke(1.5.dp, Ink))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    )
 }
 
 @Composable

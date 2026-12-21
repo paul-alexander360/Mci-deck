@@ -29,7 +29,8 @@ enum class Mechanism(val label: String) {
     PENETRATING("Penetrating"),
     BURN("Fire or heat"),
     BLAST("Blast"),
-    CHEMICAL("Chemical")
+    CHEMICAL("Chemical"),
+    GUNSHOT("Gunshot")
 }
 
 data class InjuryDef(
@@ -52,6 +53,7 @@ private val PEN = Mechanism.PENETRATING
 private val FIRE = Mechanism.BURN
 private val BL = Mechanism.BLAST
 private val CHEM = Mechanism.CHEMICAL
+private val GUN = Mechanism.GUNSHOT
 
 // Usual mechanisms for each injury type. An entry can override with mech = setOf(...).
 private val typeMechanisms: Map<String, Set<Mechanism>> = mapOf(
@@ -59,6 +61,9 @@ private val typeMechanisms: Map<String, Set<Mechanism>> = mapOf(
     "Laceration" to setOf(F, V, S, PEN, BL),
     "Burn" to setOf(FIRE, BL),
     "Chemical burn" to setOf(CHEM),
+    "Smoke inhalation" to setOf(FIRE),
+    "Toxic exposure" to setOf(CHEM),
+    "Gunshot wound" to setOf(GUN),
     "Contusion" to setOf(F, V, S, C, BL),
     "Head injury" to setOf(F, V, S, C, BL),
     "Penetrating" to setOf(PEN, BL),
@@ -121,7 +126,7 @@ object InjuryLibrary {
         minor("Burn", Spot.FOREARM, "{side} forearm burn", "Red, blistered skin on the {side} forearm.", "Red and blistered makeup on the {side} forearm."),
         minor("Burn", Spot.HAND, "{side} hand burn", "Burned, blistered {side} hand.", "Blisters on the {side} hand."),
         major("Burn", Spot.CHEST, setOf(B), "burns to the chest and arms", "Red, blistered skin across the chest and arms.", "Burn makeup across the chest and arms."),
-        major("Burn", Spot.HEAD, setOf(B, A), "face and airway burns", "Burned face, singed nose hairs, hoarse voice.", "Soot around the nose and mouth, red face."),
+        major("Burn", Spot.HEAD, setOf(B, A), "face and airway burns", "Burned face, singed nose hairs, soot in the mouth.", "Soot around the nose and mouth, red face."),
         major("Burn", Spot.THIGH, setOf(W), "{side} leg burns", "Burned skin down the {side} leg.", "Burn makeup on the {side} thigh and shin."),
 
         // ----- Chemical burns -----
@@ -129,8 +134,27 @@ object InjuryLibrary {
         minor("Chemical burn", Spot.FOREARM, "chemical splash, {side} forearm", "Red patch on the {side} forearm where something splashed.", "Red patch on the {side} forearm, wet sleeve."),
         minor("Chemical burn", Spot.HEAD, "chemical splash to the face", "Red face, rubbing {his} eyes, can still see.", "Red makeup around the eyes, wet face."),
         major("Chemical burn", Spot.HEAD, setOf(W), "chemical burns to the eyes", "Eyes swollen shut, can't see to walk.", "Red, swollen eye makeup. Role player keeps eyes closed."),
-        major("Chemical burn", Spot.CHEST, setOf(B, A), "chemical inhalation injury", "Coughing, wheezing, fast breathing after the fumes.", "Wet shirt, role player coughs and wheezes.", always = setOf(B)),
         major("Chemical burn", Spot.THIGH, setOf(W), "chemical burns, {side} leg", "Clothes soaked, skin red and blistering down the {side} leg.", "Wet pant leg, red blistered makeup on the {side} thigh."),
+
+        // ----- Toxic exposure (breathing or absorbing a chemical) -----
+        minor("Toxic exposure", Spot.HEAD, "mild fume exposure", "Coughing, watery eyes, headache. Walked out on {his} own.", "Red, watery eye makeup. Role player coughs now and then."),
+        major("Toxic exposure", Spot.CHEST, setOf(B, A), "chemical inhalation injury", "Clothes wet with chemical, strong smell on {him}.", "Wet shirt with a strong smell (a little vinegar works).", always = setOf(B)),
+        major("Toxic exposure", Spot.HEAD, setOf(M, A, D), "toxic gas exposure", "Found down where the fumes were heaviest.", "Pale makeup, wet clothes. Role player limp.", always = setOf(M)),
+        major("Toxic exposure", Spot.ABDOMEN, setOf(P, M), "severe chemical poisoning", "Sweating, drooling, vomiting.", "Wet face and shirt, pale makeup. Role player vomits into a bag."),
+
+        // ----- Smoke inhalation -----
+        minor("Smoke inhalation", Spot.HEAD, "mild smoke exposure", "Soot on {his} face, coughing, talking fine.", "Soot on the face and hands."),
+        major("Smoke inhalation", Spot.CHEST, setOf(B, M, A, D), "smoke inhalation", "Soot in the nose and mouth, singed hair.", "Soot around the nose and mouth, black-streaked spit."),
+
+        // ----- Gunshot wounds -----
+        minor("Gunshot wound", Spot.UPPER_ARM, "gunshot graze, {side} arm", "Shallow bullet graze on the {side} arm.", "Shallow graze on the {side} upper arm, light blood."),
+        minor("Gunshot wound", Spot.HAND, "gunshot wound, {side} hand", "Small wound through the {side} hand, bleeding controlled.", "Entry and exit wounds on the {side} hand."),
+        major("Gunshot wound", Spot.THIGH, setOf(W, P), "gunshot wound, {side} thigh", "Bullet wound in the {side} thigh, pants soaked.", "Entry wound on the {side} thigh, blood-soaked pants."),
+        major("Gunshot wound", Spot.LOWER_LEG, setOf(W), "gunshot wound, {side} lower leg", "Bullet wound in the {side} calf, can't stand on it.", "Entry wound on the {side} calf."),
+        major("Gunshot wound", Spot.UPPER_ARM, setOf(P), "gunshot wound, {side} upper arm", "Bullet wound in the {side} upper arm, bleeding heavily.", "Wound on the {side} upper arm, pool of blood underneath.", always = setOf(P)),
+        major("Gunshot wound", Spot.CHEST_SIDE, setOf(B, P, D), "gunshot wound, {side} chest", "Bullet wound in the {side} chest.", "Chest wound, blood on the shirt. Role player breathes fast.", always = setOf(B)),
+        major("Gunshot wound", Spot.ABDOMEN, setOf(P), "gunshot wound, abdomen", "Bullet wound in the belly.", "Wound on the abdomen, blood on the shirt."),
+        major("Gunshot wound", Spot.HEAD, setOf(M, A, D), "gunshot wound, head", "Bullet wound to the head.", "Head wound makeup. A manikin works well.", always = setOf(M)),
 
         // ----- Blunt trauma -----
         minor("Contusion", Spot.SHOULDER, "{side} shoulder bruise", "Bruised {side} shoulder.", "Bruise on the {side} shoulder."),
@@ -149,7 +173,7 @@ object InjuryLibrary {
         // ----- Penetrating -----
         minor("Penetrating", Spot.FOREARM, "puncture wound, {side} forearm", "Small puncture on the {side} forearm from a metal edge.", "Small puncture wound on the {side} forearm."),
         minor("Penetrating", Spot.THIGH, "shrapnel graze, {side} thigh", "Shallow graze on the {side} thigh.", "Shallow graze on the {side} thigh."),
-        major("Penetrating", Spot.CHEST_SIDE, setOf(B, P, D), "penetrating chest wound, {side} side", "Hole in the {side} chest, bubbling with each breath.", "Chest wound; blow bubbles through a straw in the moulage blood.", always = setOf(B)),
+        major("Penetrating", Spot.CHEST_SIDE, setOf(B, P, D), "penetrating chest wound, {side} side", "Hole in the {side} chest, shirt soaked with blood.", "Chest wound; blow bubbles through a straw in the moulage blood.", always = setOf(B)),
         major("Penetrating", Spot.ABDOMEN, setOf(P), "penetrating abdominal wound", "Puncture wound in the belly.", "Puncture wound on the abdomen, blood on the shirt."),
         major("Penetrating", Spot.THIGH, setOf(W, P), "penetrating {side} thigh wound", "Puncture wound in the {side} thigh, bleeding.", "Puncture wound on the {side} thigh."),
 

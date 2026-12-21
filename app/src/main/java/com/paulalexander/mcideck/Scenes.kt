@@ -5,6 +5,13 @@ import kotlin.random.Random
 
 // Incident scenes and the patient generator. Pure Kotlin, no Android.
 
+// Something the user can add to a scene, like a fire after a car hits a restaurant.
+data class SceneOption(
+    val label: String,               // shown as a toggle under the scene: "Fire"
+    val mechanisms: Set<Mechanism>,  // added to the scene's mechanisms when it's on
+    val arrival: String              // added to the "on arrival" text
+)
+
 data class Scene(
     val id: String,
     val name: String,
@@ -15,16 +22,61 @@ data class Scene(
     val resources: String,
     val mix: Map<Tag, Double>,       // how many of each tag to expect
     val positions: List<String>,
-    val mechanisms: Set<Mechanism>   // only injuries with one of these are used here
-)
+    val mechanisms: Set<Mechanism>,  // main mechanisms: any injury they cause can happen here
+    val options: List<SceneOption> = emptyList(),
+    // Side mechanisms, like falls while fleeing a shooting: only used for minor injuries
+    // and extra findings, never for the injury that decides the tag.
+    val sideMechanisms: Set<Mechanism> = emptySet()
+) {
+    // This scene with some of its options turned on. The name says which.
+    fun with(on: Collection<SceneOption>): Scene {
+        val chosen = options.filter { it in on }
+        if (chosen.isEmpty()) return this
+        return copy(
+            id = id + chosen.joinToString("") { "-" + it.label.lowercase().replace(' ', '-') },
+            name = name + " + " + chosen.joinToString(" + ") { it.label.lowercase() },
+            arrival = arrival + " " + chosen.joinToString(" ") { it.arrival },
+            mechanisms = mechanisms + chosen.flatMap { it.mechanisms },
+            sideMechanisms = sideMechanisms - chosen.flatMap { it.mechanisms }.toSet(),
+            options = emptyList()
+        )
+    }
+}
+
+private val FALL = Mechanism.FALL
+private val VEH = Mechanism.VEHICLE
+private val STRUCK = Mechanism.BLUNT
+private val CRUSH = Mechanism.CRUSH
+private val PEN = Mechanism.PENETRATING
+private val FIRE = Mechanism.BURN
+private val BLAST = Mechanism.BLAST
+private val CHEM = Mechanism.CHEMICAL
+private val GUN = Mechanism.GUNSHOT
 
 object Scenes {
-    val busRollover = Scene(
+    val multiVehicle = Scene(
+        id = "crash",
+        name = "Multi-vehicle crash",
+        hint = "Passenger van and several cars",
+        place = "I-40 eastbound at mile 212",
+        dispatch = "Chain-reaction crash in fog. A 15-passenger church van and at least five cars involved. Callers report people trapped.",
+        arrival = "Van on its roof in the median. Five cars tangled across both lanes. Several people walking between the cars. Traffic stopped behind the crash. No fire.",
+        resources = "You are first in. Fire has an engine and a rescue 6 min out. 3 more ambulances 15 min out. Trauma center 30 min by ground, helicopter on standby.",
+        mix = mapOf(Tag.MINOR to 0.38, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.25, Tag.DECEASED to 0.07),
+        positions = listOf(
+            "Still belted in the overturned van", "Sitting on the guardrail", "Behind the wheel of a crushed sedan",
+            "Lying on the pavement between two cars", "In the back seat of a pickup", "Lying on the shoulder",
+            "Lying in the median grass", "Trapped in the van's third row"
+        ),
+        mechanisms = setOf(VEH, STRUCK, CRUSH, PEN)
+    )
+
+    val tourBus = Scene(
         id = "bus",
-        name = "Charter bus rollover",
+        name = "Tour bus crash",
         hint = "Passengers thrown and trapped",
         place = "Hwy 9 at Mill Creek",
-        dispatch = "Bus vs. guardrail, vehicle on its side in the ditch. Caller reports \"lots of people hurt.\" Fire en route.",
+        dispatch = "Tour bus vs. guardrail, bus on its side in the ditch. Caller reports \"lots of people hurt.\" Fire en route.",
         arrival = "Bus on passenger side. Driver out and walking. Passengers exiting through the roof hatch. Several still inside. No fire, no fuel leak.",
         resources = "You and your partner are first in. 3 more ambulances 12 min out. Trauma center 35 min by ground.",
         mix = mapOf(Tag.MINOR to 0.38, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.26, Tag.DECEASED to 0.06),
@@ -34,30 +86,66 @@ object Scenes {
             "Sitting on the grass by the roof hatch", "Near the rear emergency door",
             "Pinned under a seat back", "Leaning against the front wheel"
         ),
-        mechanisms = setOf(Mechanism.VEHICLE, Mechanism.BLUNT, Mechanism.CRUSH, Mechanism.PENETRATING)
+        mechanisms = setOf(VEH, STRUCK, CRUSH, PEN)
     )
 
-    val officeCollapse = Scene(
-        id = "office",
-        name = "Office building collapse",
-        hint = "Crush, dust, trapped patients",
-        place = "400 block of Commerce St",
-        dispatch = "Partial collapse of a three-story office building during work hours. Multiple callers, people trapped.",
-        arrival = "East wall and part of the second floor are down. Heavy dust. Workers walking out the front. Fire has the gas shut off.",
-        resources = "You are the second unit in. Fire has two engines and a truck on scene. 4 ambulances 10 min out. Trauma center 20 min.",
-        mix = mapOf(Tag.MINOR to 0.34, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.26, Tag.DECEASED to 0.10),
+    val restaurant = Scene(
+        id = "restaurant",
+        name = "Car into restaurant",
+        hint = "Diners struck, glass and debris",
+        place = "Rosa's Diner, 118 Main St",
+        dispatch = "SUV drove through the front window of a busy diner at lunch. Multiple people struck, some under the vehicle.",
+        arrival = "SUV fully inside the dining room. Tables and the front wall knocked in. Broken glass everywhere. Diners helping each other out the side door.",
+        resources = "You are first in. Engine 4 min out. 3 more ambulances 10 min out. Trauma center 20 min.",
+        mix = mapOf(Tag.MINOR to 0.42, Tag.DELAYED to 0.28, Tag.IMMEDIATE to 0.23, Tag.DECEASED to 0.07),
         positions = listOf(
-            "Under a desk near the collapsed wall", "Partly covered by ceiling tiles",
-            "Sitting in the stairwell", "Lying in the parking lot by the front door",
-            "In a hallway full of dust", "Beside a fallen bookshelf",
-            "Near the break room, legs under debris", "Leaning on a car outside"
+            "Pinned under the SUV's front bumper", "Lying among broken tables", "Sitting on the curb outside",
+            "In the booth by the window", "Behind the counter", "Lying in the broken glass by the door",
+            "Still in the driver's seat", "Sitting in the parking lot"
         ),
-        mechanisms = setOf(Mechanism.FALL, Mechanism.BLUNT, Mechanism.CRUSH, Mechanism.PENETRATING)
+        mechanisms = setOf(VEH, STRUCK, CRUSH, PEN),
+        sideMechanisms = setOf(FALL),
+        options = listOf(SceneOption("Fire", setOf(FIRE), "Smoke coming from under the SUV's hood and the kitchen. Fire spreading along the front wall."))
     )
 
-    val bleachers = Scene(
+    val pedestrians = Scene(
+        id = "pedestrian",
+        name = "Car into pedestrian crowd",
+        hint = "People struck on the street",
+        place = "Downtown farmers market, 5th and Elm",
+        dispatch = "Car drove into a crowd at the Saturday farmers market. Many people struck. Driver still in the car.",
+        arrival = "Car stopped against a tent pole halfway down the block. People lying along its path. Vendors and shoppers giving first aid. Police securing the driver.",
+        resources = "You are first in. Police on scene. Engine and 4 ambulances 8 min out. Trauma center 15 min.",
+        mix = mapOf(Tag.MINOR to 0.36, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.25, Tag.DECEASED to 0.09),
+        positions = listOf(
+            "Lying in the street", "Under the front of the car", "Against a vendor table",
+            "Sitting on the curb", "Lying under a collapsed tent", "On the sidewalk by the produce stand",
+            "Thrown onto a parked car's hood", "Sitting against a light pole"
+        ),
+        mechanisms = setOf(STRUCK, FALL, CRUSH)
+    )
+
+    val shooting = Scene(
+        id = "shooting",
+        name = "Mass shooting",
+        hint = "Gunshot wounds, crowd fled",
+        place = "Riverside Mall food court",
+        dispatch = "Active shooter at the mall food court. Police report the shooter is down. Multiple victims. Staging cleared to enter with police escort.",
+        arrival = "Police have the food court secured. Victims on the floor and in the hallways. People hurt in the rush to get out. Some hiding in stores.",
+        resources = "You are with the first rescue task force. More teams staging. 6 ambulances at staging. Two trauma centers 15 and 25 min.",
+        mix = mapOf(Tag.MINOR to 0.34, Tag.DELAYED to 0.26, Tag.IMMEDIATE to 0.28, Tag.DECEASED to 0.12),
+        positions = listOf(
+            "Under a food court table", "Lying by the escalator", "In the hallway to the restrooms",
+            "Hiding in a store's back room", "Sitting against a pillar", "Lying near the main entrance",
+            "Behind the pretzel counter", "Fell on the stairs while running"
+        ),
+        mechanisms = setOf(GUN),
+        sideMechanisms = setOf(FALL)   // hurt in the rush to get out
+    )
+
+    val stadium = Scene(
         id = "stadium",
-        name = "Stadium bleacher failure",
+        name = "Stadium seats collapse",
         hint = "Falls, fractures, crowd",
         place = "County fairgrounds arena",
         dispatch = "Section of grandstand bleachers collapsed during an evening concert. Crowd of about 600.",
@@ -70,28 +158,109 @@ object Scenes {
             "On the grass behind the bleachers", "Tangled in the railing",
             "Near the concession stand", "Lying by the stage barrier"
         ),
-        mechanisms = setOf(Mechanism.FALL, Mechanism.BLUNT, Mechanism.CRUSH)
+        mechanisms = setOf(FALL, STRUCK, CRUSH)
     )
 
-    val plantExplosion = Scene(
-        id = "plant",
-        name = "Chemical plant explosion",
-        hint = "Burns, chemical exposure, blast",
-        place = "Riverside Chemical, 2200 Industrial Pkwy",
-        dispatch = "Explosion and fire at a chemical plant during shift change. Workers reporting burns and a strong chemical smell.",
-        arrival = "Fire is knocking down a small fire in the mixing building. Hazmat has set a decon line upwind. Workers gathered in the lot, some soaked with chemicals.",
-        resources = "You are first in at the triage area past decon. Hazmat and two engines on scene. 4 ambulances 10 min out. Burn center 40 min by ground.",
+    val buildingCollapse = Scene(
+        id = "collapse",
+        name = "Building collapse",
+        hint = "Crush, dust, trapped patients",
+        place = "400 block of Commerce St",
+        dispatch = "Partial collapse of a three-story office building during work hours. Multiple callers, people trapped.",
+        arrival = "East wall and part of the second floor are down. Heavy dust. Workers walking out the front. Fire has the gas shut off.",
+        resources = "You are the second unit in. Fire has two engines and a truck on scene. 4 ambulances 10 min out. Trauma center 20 min.",
+        mix = mapOf(Tag.MINOR to 0.34, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.26, Tag.DECEASED to 0.10),
+        positions = listOf(
+            "Under a desk near the collapsed wall", "Partly covered by ceiling tiles",
+            "Sitting in the stairwell", "Lying in the parking lot by the front door",
+            "In a hallway full of dust", "Beside a fallen bookshelf",
+            "Pinned under a beam", "Sitting on the front steps"
+        ),
+        mechanisms = setOf(FALL, STRUCK, CRUSH, PEN)
+    )
+
+    val officeChemical = Scene(
+        id = "chem-office",
+        name = "Chemical release, office building",
+        hint = "Fumes spread through the floors",
+        place = "Parkview Tower, 900 Park Ave",
+        dispatch = "Strong chemical smell in a six-story office building after a cleaning crew mixed products in the HVAC room. Workers coughing and passing out.",
+        arrival = "Building evacuated to the parking lot. Hazmat has set a decon line. Some workers carried out by fire. People coughing and rubbing their eyes.",
+        resources = "You are at the triage area past decon. Hazmat and two engines on scene. 4 ambulances 10 min out. Hospital 15 min, poison control notified.",
+        mix = mapOf(Tag.MINOR to 0.48, Tag.DELAYED to 0.26, Tag.IMMEDIATE to 0.21, Tag.DECEASED to 0.05),
+        positions = listOf(
+            "Sitting at the end of the decon line", "Lying on the grass by the parking lot",
+            "Carried out of the fourth floor by fire", "Leaning on a car",
+            "In the stairwell by the exit", "Sitting on the curb with eyes closed",
+            "Lying by the front doors", "Sitting upwind with coworkers"
+        ),
+        mechanisms = setOf(CHEM),
+        sideMechanisms = setOf(FALL)   // slips and falls while evacuating
+    )
+
+    val houseChemical = Scene(
+        id = "chem-house",
+        name = "Chemical release, house",
+        hint = "Fumes inside a home",
+        place = "2147 Willow Ln",
+        dispatch = "Family gathering at a house. Someone mixed pool chemicals in the garage. Several people sick, some down in the house.",
+        arrival = "Strong chlorine smell from the open garage. Family and neighbors in the front yard. Fire bringing people out of the house.",
+        resources = "You are first in. Engine on scene, hazmat 15 min out. 2 more ambulances 12 min out. Hospital 20 min.",
+        mix = mapOf(Tag.MINOR to 0.50, Tag.DELAYED to 0.27, Tag.IMMEDIATE to 0.19, Tag.DECEASED to 0.04),
+        positions = listOf(
+            "Lying on the front lawn", "Sitting on the porch steps", "Carried out of the garage by fire",
+            "Sitting in a lawn chair across the street", "Lying in the hallway by the garage door", "Leaning on the mailbox",
+            "In the backyard by the pool", "Sitting in the driveway"
+        ),
+        mechanisms = setOf(CHEM),
+        sideMechanisms = setOf(FALL)
+    )
+
+    val industrial = Scene(
+        id = "industrial",
+        name = "Industrial accident",
+        hint = "Pick chemical, fire and collapse",
+        place = "Riverside Manufacturing, 2200 Industrial Pkwy",
+        dispatch = "Accident at a manufacturing plant during shift change. Multiple workers hurt.",
+        arrival = "Plant manager meets you at the gate. Workers gathered in the lot, some hurt by machinery and falls.",
+        resources = "You are first in. Two engines on scene. 4 ambulances 10 min out. Trauma center 30 min, burn center 40 min.",
         mix = mapOf(Tag.MINOR to 0.40, Tag.DELAYED to 0.28, Tag.IMMEDIATE to 0.24, Tag.DECEASED to 0.08),
         positions = listOf(
-            "Sitting at the end of the decon line", "Lying on the grass upwind of the building",
-            "Leaning against a truck in the lot", "Near the loading dock",
-            "Brought out of the mixing building by fire", "Sitting on the curb by the gate",
-            "Lying by the guard shack", "Standing by the emergency shower"
+            "Lying by the loading dock", "Sitting on the curb by the gate",
+            "Next to a press machine", "On the catwalk stairs",
+            "Leaning against a truck in the lot", "Lying on the shop floor",
+            "Sitting by the guard shack", "By the emergency shower"
         ),
-        mechanisms = setOf(Mechanism.BURN, Mechanism.BLAST, Mechanism.CHEMICAL, Mechanism.FALL, Mechanism.BLUNT, Mechanism.PENETRATING)
+        mechanisms = setOf(STRUCK, FALL, PEN),
+        options = listOf(
+            SceneOption("Chemical release", setOf(CHEM), "A chemical tank ruptured. Hazmat has a decon line set upwind, and some workers are soaked."),
+            SceneOption("Fire", setOf(FIRE, BLAST), "An explosion started a fire in the mixing building. Fire is knocking it down."),
+            SceneOption("Collapse", setOf(CRUSH), "Part of the warehouse roof and racking came down. Some workers are trapped.")
+        )
     )
 
-    val all = listOf(busRollover, officeCollapse, bleachers, plantExplosion)
+    val houseFire = Scene(
+        id = "housefire",
+        name = "House fire",
+        hint = "Burns, smoke, jumpers",
+        place = "Two-story home, 31 Oak Ct",
+        dispatch = "House fire with people trapped. Large family gathering, callers say people jumped from upstairs windows.",
+        arrival = "Fire through the roof on the left side. Fire crews pulling people from the front door. Several people in the yard, two who jumped from the second floor.",
+        resources = "You are the first ambulance. Two engines and a truck working the fire. 3 more ambulances 12 min out. Burn center 40 min, trauma center 25 min.",
+        mix = mapOf(Tag.MINOR to 0.40, Tag.DELAYED to 0.28, Tag.IMMEDIATE to 0.24, Tag.DECEASED to 0.08),
+        positions = listOf(
+            "Lying under a second-floor window", "Carried out the front door by fire", "Sitting on the neighbor's porch",
+            "Lying on the front lawn", "In the back of a police car", "Sitting on the curb",
+            "Lying by the garage", "Found in the upstairs hallway by fire"
+        ),
+        mechanisms = setOf(FIRE, FALL),   // burns, smoke, and people who jumped
+        sideMechanisms = setOf(STRUCK)
+    )
+
+    val all = listOf(
+        multiVehicle, tourBus, restaurant, pedestrians, shooting, stadium,
+        buildingCollapse, officeChemical, houseChemical, industrial, houseFire
+    )
 }
 
 private class Pick(val rng: Random) {
@@ -150,22 +319,40 @@ object PatientGenerator {
     }
 
     // Injuries that can happen at this scene: they share a mechanism with it.
-    fun injuriesFor(scene: Scene): List<InjuryDef> =
-        InjuryLibrary.all.filter { d -> d.mechanisms.any { it in scene.mechanisms } }
+    // With side = true, also the ones from the scene's side mechanisms.
+    fun injuriesFor(scene: Scene, side: Boolean = false): List<InjuryDef> {
+        val m = if (side) scene.mechanisms + scene.sideMechanisms else scene.mechanisms
+        return InjuryLibrary.all.filter { d -> d.mechanisms.any { it in m } }
+    }
+
+    // Picks a mechanism first, then an injury it causes, so a scene with fire and falls
+    // gets about as many burn patients as fall patients.
+    private fun byMechanism(cands: List<InjuryDef>, scene: Scene, pick: Pick): InjuryDef {
+        val ms = scene.mechanisms.sortedBy { it.ordinal }.filter { m -> cands.any { m in it.mechanisms } }
+        if (ms.isEmpty()) return pick.one(cands)
+        val m = pick.one(ms)
+        return pick.one(cands.filter { m in it.mechanisms })
+    }
 
     private fun pickInjuries(scene: Scene, tag: Tag, pick: Pick): List<Hurt> {
         val lib = injuriesFor(scene)
+        val wide = injuriesFor(scene, side = true)
         val first: Hurt = when (tag) {
-            Tag.MINOR -> Hurt(pick.one(lib.filter { !it.major }), pick.chance(0.5), emptySet())
-            Tag.DELAYED -> Hurt(pick.one(lib.filter { Effect.WALKING in it.can && it.always.all { e -> e == Effect.WALKING } }),
+            // Green: usually a minor injury from the scene's main mechanisms, sometimes a side one.
+            Tag.MINOR -> {
+                val main = lib.filter { !it.major }
+                val def = if (main.isNotEmpty() && pick.chance(0.65)) byMechanism(main, scene, pick) else pick.one(wide.filter { !it.major })
+                Hurt(def, pick.chance(0.5), emptySet())
+            }
+            Tag.DELAYED -> Hurt(byMechanism(lib.filter { Effect.WALKING in it.can && it.always.all { e -> e == Effect.WALKING } }, scene, pick),
                 pick.chance(0.5), setOf(Effect.WALKING))
             Tag.IMMEDIATE -> {
                 val crit = pick.one(listOf(Effect.BREATHING, Effect.PERFUSION, Effect.PERFUSION, Effect.MENTAL, Effect.AIRWAY))
                 val red = setOf(Effect.WALKING, Effect.BREATHING, Effect.PERFUSION, Effect.MENTAL, crit)
-                val def = pick.one(lib.filter { crit in it.can && red.containsAll(it.always) })
+                val def = byMechanism(lib.filter { crit in it.can && red.containsAll(it.always) }, scene, pick)
                 Hurt(def, pick.chance(0.5), def.always + crit)
             }
-            Tag.DECEASED -> Hurt(pick.one(lib.filter { Effect.DEATH in it.can }), pick.chance(0.5), setOf(Effect.DEATH))
+            Tag.DECEASED -> Hurt(byMechanism(lib.filter { Effect.DEATH in it.can }, scene, pick), pick.chance(0.5), setOf(Effect.DEATH))
         }
         val out = mutableListOf(first)
         val extras = when (pick.rng.nextDouble()) {
@@ -176,7 +363,7 @@ object PatientGenerator {
         val ok = allowedExtra(tag)
         repeat(extras) {
             // Minor patients only get minor extras. Others can get majors whose effects stay in bounds.
-            val pool = lib.filter { d ->
+            val pool = wide.filter { d ->
                 (tag != Tag.MINOR || !d.major) &&
                     (tag == Tag.DECEASED || ok.containsAll(d.always)) &&
                     out.none { area(it.def.spot) == area(d.spot) } &&

@@ -260,7 +260,6 @@ object PdfDeck {
         // Vital signs
         val vit = listOf(
             "HR" to fmtVital(d.hr),
-            "BP" to if (d.sbp == null) "—" else "${d.sbp}/${d.dbp}",
             "SpO2" to fmtVital(d.spo2),
             "RR" to if (p.vitals.breathing || p.vitals.breathesAfterAirway || p.vitals.breathesAfterRescue) "${p.vitals.respRate}" else "0",
             "GCS" to "${d.gcs}",
@@ -268,7 +267,7 @@ object PdfDeck {
         )
         val vr = RectF(lx, cy, lx + cw, cy + 26f)
         box(c, vr, 0.9f)
-        val weights = listOf(0.8f, 1.1f, 0.8f, 0.7f, 0.7f, 1.6f)
+        val weights = listOf(0.9f, 0.9f, 0.8f, 0.8f, 1.8f)   // no BP: not taken during MCI triage
         var vx = lx
         vit.forEachIndexed { i, (k, v) ->
             val vw = cw * weights[i] / weights.sum()

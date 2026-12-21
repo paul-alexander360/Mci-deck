@@ -352,6 +352,7 @@ object PdfDeck {
 
     fun build(context: Context, scene: Scene, patients: List<Patient>, size: SheetSize): File {
         val doc = PdfDocument()
+        try {
         val per = size.perPage
         val pages = (patients.size + per - 1) / per
         for (pg in 0 until pages) {
@@ -389,8 +390,10 @@ object PdfDeck {
         val name = "MCI-Deck-${scene.id}-${patients.size}pts-${size.name.lowercase()}-$stamp.pdf"
         val file = File(dir, name)
         FileOutputStream(file).use { doc.writeTo(it) }
-        doc.close()
         return file
+        } finally {
+            doc.close()   // frees the page memory even if something failed
+        }
     }
 
     // Copies the PDF to the phone's Downloads folder (Android 10 and newer). Returns true if saved.
@@ -399,10 +402,19 @@ object PdfDeck {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, file.name)
             put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+            put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val uri: Uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-        context.contentResolver.openOutputStream(uri)?.use { out -> FileInputStream(file).use { it.copyTo(out) } } ?: return false
-        return true
+        val resolver = context.contentResolver
+        val uri: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+        return try {
+            resolver.openOutputStream(uri)?.use { out -> FileInputStream(file).use { it.copyTo(out) } }
+                ?: throw java.io.IOException("Couldn't open Downloads")
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            true
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)   // don't leave an empty file in Downloads
+            false
+        }
     }
 
     fun share(context: Context, file: File) {

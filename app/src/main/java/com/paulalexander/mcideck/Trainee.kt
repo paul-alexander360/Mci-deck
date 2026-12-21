@@ -138,15 +138,16 @@ fun TraineeFlow(system: String, onHome: () -> Unit, onSaved: (String) -> Unit) {
             r.patientStartedAt = System.currentTimeMillis()
             step = TStep.ASSESS
         })
-        TStep.ASSESS -> Assess(r, onEnd = { finish(r) }, onTag = { tag ->
-            val i = r.index
+        TStep.ASSESS -> Assess(r, onEnd = { finish(r) }, onTag = { i, tag ->
+            // Ignore a second fast tap, so it can't tag the next patient by accident.
+            if (i != r.index || r.tags[i] != null) return@Assess
             r.tags[i] = tag
             r.seconds[i] = (System.currentTimeMillis() - r.patientStartedAt) / 1000
             if (r.learn) step = TStep.FEEDBACK else next(r)
         })
         TStep.FEEDBACK -> Feedback(r, r.index,
             button = if (r.index + 1 >= r.patients.size) "SEE RESULTS" else "NEXT PATIENT ›",
-            onButton = { next(r) })
+            onButton = { if (step == TStep.FEEDBACK) next(r) })   // a double tap can't skip a patient
         TStep.RESULTS -> Results(r,
             onHome = onHome,
             onReview = { reviewIndex = it; step = TStep.REVIEW },
@@ -355,12 +356,9 @@ fun Modifier.dashedBorder(color: Color, width: Dp): Modifier = drawBehind {
 // ---------- 3. Assess and tag ----------
 
 @Composable
-private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
+private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Int, Tag) -> Unit) {
     val i = r.index
     val p = r.patients[i]
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    val elapsed = (now - r.startedAt) / 1000
 
     Column(Modifier.fillMaxSize()) {
         // Header: patient number, timer, progress
@@ -375,7 +373,7 @@ private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
                     Text("${if (p.male) "Male" else "Female"} · ${p.ageText}", color = Color(0xFFAAB1B8), fontSize = 13.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("%02d:%02d".format(elapsed / 60, elapsed % 60), color = TagYellow, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    SceneClock(r.startedAt)
                     Text("${i + 1} of ${r.patients.size}", color = Color(0xFFAAB1B8), fontSize = 12.sp)
                 }
             }
@@ -401,8 +399,18 @@ private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
             }
         }
         MonoLabel("Tap a strip to tag", Modifier.padding(start = 14.dp, bottom = 6.dp))
-        TagStrips(onTag)
+        TagStrips { tag -> onTag(i, tag) }
     }
+}
+
+// The running scene timer. Kept in its own small piece so only the clock redraws
+// each second, not the whole patient screen.
+@Composable
+private fun SceneClock(startedAt: Long) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAt) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+    val elapsed = (now - startedAt) / 1000
+    Text("%02d:%02d".format(elapsed / 60, elapsed % 60), color = TagYellow, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
 }
 
 // Body figure (front, plus back when an injury is on the back) beside the description.

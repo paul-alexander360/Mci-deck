@@ -426,7 +426,7 @@ object PatientGenerator {
             append(hurts.joinToString(" ") { words(it.def.seen, it.left) })
             cue(tag, fx, pick)?.let { append(" ").append(fill(it, he, his, him)) }
         }
-        val injuries = hurts.mapIndexed { i, h -> Injury(h.def.spot, h.left, number = i + 1) }
+        val injuries = hurts.mapIndexed { i, h -> Injury(h.def.spot, h.left, number = i + 1, mark = markFor(h.def.type)) }
         val lines = hurts.map { h -> (if (h.def.major) "Major: " else "Minor: ") + words(h.def.name, h.left) }
         val moulage = hurts.joinToString(" ") { words(it.def.moulage, it.left) }
 

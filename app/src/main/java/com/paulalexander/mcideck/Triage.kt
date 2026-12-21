@@ -206,6 +206,8 @@ fun Patient.checks(): List<Check> {
         v.breathesAfterRescue -> "NO · PULSE · 5 BREATHS: BREATHING ${v.respRate}"
         else -> "NO · PULSE · 5 BREATHS: NONE"
     }
+    // Not breathing even after airway (and rescue breaths): no circulation to measure.
+    val noLife = !v.breathing && !v.breathesAfterAirway && !v.breathesAfterRescue
     return if (isChild) listOf(
         Check("Walk?", yn(v.walks)),
         Check("Breathing · rate", breathing),
@@ -214,7 +216,7 @@ fun Patient.checks(): List<Check> {
     ) else listOf(
         Check("Walk?", yn(v.walks)),
         Check("Breathing · rate", breathing),
-        Check("Radial · cap refill", "${yn(v.radialPulse)} · ${Triage.fmtSec(v.capRefillSec)}"),
+        Check("Radial · cap refill", if (noLife) "NO · NO REFILL" else "${yn(v.radialPulse)} · ${Triage.fmtSec(v.capRefillSec)}"),
         Check("Follows commands", yn(v.followsCommands))
     )
 }

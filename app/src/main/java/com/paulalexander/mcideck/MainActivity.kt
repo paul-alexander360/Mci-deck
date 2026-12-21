@@ -64,6 +64,11 @@ class Prefs(context: Context) {
     var triageSystem: String
         get() = p.getString("triage_system", "START") ?: "START"
         set(v) { p.edit().putString("triage_system", v).apply() }
+
+    // Last 5 finished scenarios, newest first, for the home screen.
+    var recent: List<String>
+        get() = (p.getString("recent", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(v) { p.edit().putString("recent", v.take(5).joinToString("\n")).apply() }
 }
 
 class MainActivity : ComponentActivity() {
@@ -82,6 +87,7 @@ fun App(prefs: Prefs) {
     // After a crash, open straight to the error report.
     var screen by remember { mutableStateOf(if (CrashLog.hasUnseen(context)) Screen.ERROR else Screen.HOME) }
     var system by remember { mutableStateOf(prefs.triageSystem) }
+    var recent by remember { mutableStateOf(prefs.recent) }
 
     BackHandler(enabled = screen != Screen.HOME) {
         screen = if (screen == Screen.ERROR) Screen.SETTINGS else Screen.HOME
@@ -99,6 +105,7 @@ fun App(prefs: Prefs) {
             when (screen) {
                 Screen.HOME -> HomeScreen(
                     system = system,
+                    recent = recent,
                     onRun = { screen = Screen.RUN },
                     onBuild = { screen = Screen.BUILD },
                     onSettings = { screen = Screen.SETTINGS }
@@ -110,7 +117,15 @@ fun App(prefs: Prefs) {
                     onBack = { screen = Screen.HOME }
                 )
                 Screen.ERROR -> ErrorReportScreen(onBack = { screen = Screen.SETTINGS })
-                Screen.RUN -> ComingNext("Run a scenario", onBack = { screen = Screen.HOME })
+                Screen.RUN -> TraineeFlow(
+                    system = system,
+                    onHome = { screen = Screen.HOME },
+                    onSaved = { line ->
+                        val date = java.text.SimpleDateFormat("MMM d", java.util.Locale.US).format(java.util.Date())
+                        recent = listOf("$date · $line") + recent
+                        prefs.recent = recent
+                    }
+                )
                 Screen.BUILD -> ComingNext("Build a patient deck", onBack = { screen = Screen.HOME })
             }
         }
@@ -165,7 +180,7 @@ fun TagStripe() {
 }
 
 @Composable
-fun HomeScreen(system: String, onRun: () -> Unit, onBuild: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(system: String, recent: List<String>, onRun: () -> Unit, onBuild: () -> Unit, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TopBar(
             title = "MCI DECK",
@@ -197,7 +212,13 @@ fun HomeScreen(system: String, onRun: () -> Unit, onBuild: () -> Unit, onSetting
             ActionCard(TagRed, "Run a scenario", null, "Get a scene, triage every patient, see your score and what you missed.", onRun)
             ActionCard(TagBlack, "Build a patient deck", "INSTRUCTOR", "Pick the incident, patient count and colors. Print the sheets.", onBuild)
             SectionLabel("Recent")
-            Text("No scenarios yet. Run one and it will show here.", color = Muted, fontSize = 14.sp)
+            if (recent.isEmpty()) {
+                Text("No scenarios yet. Run one and it will show here.", color = Muted, fontSize = 14.sp)
+            } else {
+                for (line in recent) {
+                    Text(line, color = Ink, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                }
+            }
         }
     }
 }

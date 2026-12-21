@@ -182,6 +182,10 @@ object PdfDeck {
         c.translate(x + w - stripW / 2 + 2.2f, y + h / 2)
         c.rotate(-90f)
         val sp = paint(6.3f, SANS_BOLD, 0xFFFFFFFF.toInt()).apply { textAlign = Paint.Align.CENTER; letterSpacing = 0.12f }
+        // Shrink long names (JumpSTART) so they fit inside the strip.
+        val room = h - 8f
+        val wide = sp.measureText(system)
+        if (wide > room) sp.textSize *= room / wide
         c.drawText(system, 0f, 0f, sp)
         c.restore()
         box(c, RectF(x, y, x + w, y + h), 1.2f)
@@ -318,7 +322,7 @@ object PdfDeck {
         val bodyBottom = y + h - bottomStrip
         val pad = 9f
 
-        val figH = 140f
+        val figH = 172f
         val oneW = frontFig.w * figH / frontFig.h
         val fx = x + (w - oneW * 2 - 24f) / 2
         drawFigure(c, frontFig, p.injuries, false, fx, top + 8f, figH, numbers = false)
@@ -328,19 +332,19 @@ object PdfDeck {
         c.drawText("BACK", fx + oneW * 1.5f + 24f, top + figH + 16f, lp)
 
         var cy = top + figH + 24f
-        cy += text(c, p.seen, x + pad, cy, w - pad * 2, paint(7f, SANS), maxLines = 3) + 5f
+        cy += text(c, p.seen, x + pad, cy, w - pad * 2, paint(7.6f, SANS), maxLines = 3) + 6f
 
-        val rowH = 13.5f
+        val rowH = 15f
         val checks = p.checks()
         val tr = RectF(x + pad, cy, x + w - pad, cy + rowH * checks.size)
         box(c, tr, 0.9f)
         checks.forEachIndexed { i, ch ->
             val ry = cy + i * rowH
             if (i > 0) c.drawLine(tr.left, ry, tr.right, ry, Paint().apply { color = LINE; strokeWidth = 0.6f })
-            c.drawText(ch.label, tr.left + 5f, ry + rowH - 4f, paint(6.6f, SANS))
-            val ap = paint(6.6f, MONO_BOLD).apply { textAlign = Paint.Align.RIGHT }
+            c.drawText(ch.label, tr.left + 5f, ry + rowH - 4.5f, paint(7.4f, SANS))
+            val ap = paint(7.4f, MONO_BOLD).apply { textAlign = Paint.Align.RIGHT }
             val ans = android.text.TextUtils.ellipsize(ch.answer, ap, tr.width() * 0.62f, android.text.TextUtils.TruncateAt.END).toString()
-            c.drawText(ans, tr.right - 5f, ry + rowH - 4f, ap)
+            c.drawText(ans, tr.right - 5f, ry + rowH - 4.5f, ap)
         }
 
         evaluator(c, x, bodyBottom, w, p, long = false)

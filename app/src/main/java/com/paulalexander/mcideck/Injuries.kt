@@ -18,6 +18,20 @@ enum class Effect(val label: String) {
     DEATH("not breathing even with the airway open")
 }
 
+// How an injury happens. Each injury lists the mechanisms that can cause it, each scene
+// lists the mechanisms present there, and the generator only uses injuries that share
+// at least one with the scene. (Paul: no airway burns at a grandstand collapse.)
+enum class Mechanism(val label: String) {
+    FALL("Fall"),
+    VEHICLE("Vehicle crash"),
+    BLUNT("Struck by object"),
+    CRUSH("Crush or entrapment"),
+    PENETRATING("Penetrating"),
+    BURN("Fire or heat"),
+    BLAST("Blast"),
+    CHEMICAL("Chemical")
+}
+
 data class InjuryDef(
     val type: String,          // Fracture, Laceration, Burn ...
     val major: Boolean,
@@ -26,15 +40,47 @@ data class InjuryDef(
     val always: Set<Effect>,   // the ones it always affects when present (part of can)
     val name: String,          // for the injury list: "open {side} tib/fib fracture"
     val seen: String,          // what the rescuer sees
-    val moulage: String
+    val moulage: String,
+    val mechanisms: Set<Mechanism> // what can cause it
 )
 
-private fun minor(type: String, spot: Spot, name: String, seen: String, moulage: String) =
-    InjuryDef(type, false, spot, emptySet(), emptySet(), name, seen, moulage)
+private val F = Mechanism.FALL
+private val V = Mechanism.VEHICLE
+private val S = Mechanism.BLUNT
+private val C = Mechanism.CRUSH
+private val PEN = Mechanism.PENETRATING
+private val FIRE = Mechanism.BURN
+private val BL = Mechanism.BLAST
+private val CHEM = Mechanism.CHEMICAL
+
+// Usual mechanisms for each injury type. An entry can override with mech = setOf(...).
+private val typeMechanisms: Map<String, Set<Mechanism>> = mapOf(
+    "Fracture" to setOf(F, V, S, C, BL),
+    "Laceration" to setOf(F, V, S, PEN, BL),
+    "Burn" to setOf(FIRE, BL),
+    "Chemical burn" to setOf(CHEM),
+    "Contusion" to setOf(F, V, S, C, BL),
+    "Head injury" to setOf(F, V, S, C, BL),
+    "Penetrating" to setOf(PEN, BL),
+    "Impaled object" to setOf(V, PEN, BL),
+    "Crush" to setOf(C),
+    "Amputation" to setOf(V, C, BL),
+    "Sprain" to setOf(F, V, S),
+    "Dislocation" to setOf(F, V, S),
+    "Evisceration" to setOf(V, PEN, BL)
+)
+
+private fun mechs(type: String, mech: Set<Mechanism>?) =
+    mech ?: typeMechanisms[type] ?: error("No mechanisms for injury type $type")
+
+private fun minor(type: String, spot: Spot, name: String, seen: String, moulage: String, mech: Set<Mechanism>? = null) =
+    InjuryDef(type, false, spot, emptySet(), emptySet(), name, seen, moulage, mechs(type, mech))
 
 // Major injury. Lower-body majors always stop walking. Add more "always" with always = setOf(...).
-private fun major(type: String, spot: Spot, can: Set<Effect>, name: String, seen: String, moulage: String, always: Set<Effect> = emptySet()) =
-    InjuryDef(type, true, spot, can, always + (if (Effect.WALKING in can) setOf(Effect.WALKING) else emptySet()), name, seen, moulage)
+private fun major(type: String, spot: Spot, can: Set<Effect>, name: String, seen: String, moulage: String,
+                  always: Set<Effect> = emptySet(), mech: Set<Mechanism>? = null) =
+    InjuryDef(type, true, spot, can, always + (if (Effect.WALKING in can) setOf(Effect.WALKING) else emptySet()),
+        name, seen, moulage, mechs(type, mech))
 
 object InjuryLibrary {
     private val W = Effect.WALKING
@@ -78,11 +124,19 @@ object InjuryLibrary {
         major("Burn", Spot.HEAD, setOf(B, A), "face and airway burns", "Burned face, singed nose hairs, hoarse voice.", "Soot around the nose and mouth, red face."),
         major("Burn", Spot.THIGH, setOf(W), "{side} leg burns", "Burned skin down the {side} leg.", "Burn makeup on the {side} thigh and shin."),
 
+        // ----- Chemical burns -----
+        minor("Chemical burn", Spot.HAND, "chemical burn, {side} hand", "Red, peeling skin on the {side} hand, says it stings.", "Red, shiny makeup on the {side} hand. Wet the sleeve."),
+        minor("Chemical burn", Spot.FOREARM, "chemical splash, {side} forearm", "Red patch on the {side} forearm where something splashed.", "Red patch on the {side} forearm, wet sleeve."),
+        minor("Chemical burn", Spot.HEAD, "chemical splash to the face", "Red face, rubbing {his} eyes, can still see.", "Red makeup around the eyes, wet face."),
+        major("Chemical burn", Spot.HEAD, setOf(W), "chemical burns to the eyes", "Eyes swollen shut, can't see to walk.", "Red, swollen eye makeup. Role player keeps eyes closed."),
+        major("Chemical burn", Spot.CHEST, setOf(B, A), "chemical inhalation injury", "Coughing, wheezing, fast breathing after the fumes.", "Wet shirt, role player coughs and wheezes.", always = setOf(B)),
+        major("Chemical burn", Spot.THIGH, setOf(W), "chemical burns, {side} leg", "Clothes soaked, skin red and blistering down the {side} leg.", "Wet pant leg, red blistered makeup on the {side} thigh."),
+
         // ----- Blunt trauma -----
         minor("Contusion", Spot.SHOULDER, "{side} shoulder bruise", "Bruised {side} shoulder.", "Bruise on the {side} shoulder."),
         minor("Contusion", Spot.THIGH, "{side} thigh bruise", "Bruise on the {side} thigh.", "Bruise on the {side} thigh."),
         minor("Contusion", Spot.UPPER_BACK, "upper back bruise", "Says {his} upper back is sore.", "Bruise between the shoulder blades."),
-        major("Contusion", Spot.ABDOMEN, setOf(P), "seatbelt injury, abdomen", "Bruising across the lower belly, guarding.", "Purple bruise band low on the belly."),
+        major("Contusion", Spot.ABDOMEN, setOf(P), "seatbelt injury, abdomen", "Bruising across the lower belly, guarding.", "Purple bruise band low on the belly.", mech = setOf(V)),
         major("Contusion", Spot.CHEST, setOf(B, P), "chest wall injury", "Bruising across the chest, one side not rising well.", "Purple bruise across the chest."),
         major("Contusion", Spot.UPPER_BACK, setOf(B), "upper back injury", "Large bruise on the upper back.", "Large bruise between the shoulder blades."),
 
@@ -118,7 +172,7 @@ object InjuryLibrary {
         minor("Sprain", Spot.HAND, "{side} wrist sprain", "Sore {side} wrist, moves it carefully.", "Light bruise color on the {side} wrist."),
         minor("Dislocation", Spot.SHOULDER, "dislocated {side} shoulder", "{Side} shoulder looks squared off, holding the arm.", "Role player holds the {side} arm out from the body."),
         major("Sprain", Spot.ANKLE, setOf(W), "severe {side} ankle sprain", "{Side} ankle badly swollen, can't put weight on it.", "Heavy bruise color around the {side} ankle."),
-        major("Dislocation", Spot.HIP, setOf(W), "dislocated {side} hip", "{Side} leg turned in and shortened.", "Turn the {side} knee and foot inward."),
+        major("Dislocation", Spot.HIP, setOf(W), "dislocated {side} hip", "{Side} leg turned in and shortened.", "Turn the {side} knee and foot inward.", mech = setOf(V, F)),
 
         // ----- Other -----
         major("Evisceration", Spot.ABDOMEN, setOf(P), "abdominal evisceration", "Intestines showing through a belly wound.", "Evisceration prop on the abdomen.", always = setOf(P))

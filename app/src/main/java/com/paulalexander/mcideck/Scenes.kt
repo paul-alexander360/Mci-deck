@@ -14,7 +14,8 @@ data class Scene(
     val arrival: String,
     val resources: String,
     val mix: Map<Tag, Double>,       // how many of each tag to expect
-    val positions: List<String>
+    val positions: List<String>,
+    val mechanisms: Set<Mechanism>   // only injuries with one of these are used here
 )
 
 object Scenes {
@@ -32,7 +33,8 @@ object Scenes {
             "Wedged between two seats", "Lying in the ditch beside the bus",
             "Sitting on the grass by the roof hatch", "Near the rear emergency door",
             "Pinned under a seat back", "Leaning against the front wheel"
-        )
+        ),
+        mechanisms = setOf(Mechanism.VEHICLE, Mechanism.BLUNT, Mechanism.CRUSH, Mechanism.PENETRATING)
     )
 
     val officeCollapse = Scene(
@@ -49,7 +51,8 @@ object Scenes {
             "Sitting in the stairwell", "Lying in the parking lot by the front door",
             "In a hallway full of dust", "Beside a fallen bookshelf",
             "Near the break room, legs under debris", "Leaning on a car outside"
-        )
+        ),
+        mechanisms = setOf(Mechanism.FALL, Mechanism.BLUNT, Mechanism.CRUSH, Mechanism.PENETRATING)
     )
 
     val bleachers = Scene(
@@ -66,10 +69,29 @@ object Scenes {
             "Under the frame near the stairs", "Sitting in the arena dirt",
             "On the grass behind the bleachers", "Tangled in the railing",
             "Near the concession stand", "Lying by the stage barrier"
-        )
+        ),
+        mechanisms = setOf(Mechanism.FALL, Mechanism.BLUNT, Mechanism.CRUSH)
     )
 
-    val all = listOf(busRollover, officeCollapse, bleachers)
+    val plantExplosion = Scene(
+        id = "plant",
+        name = "Chemical plant explosion",
+        hint = "Burns, chemical exposure, blast",
+        place = "Riverside Chemical, 2200 Industrial Pkwy",
+        dispatch = "Explosion and fire at a chemical plant during shift change. Workers reporting burns and a strong chemical smell.",
+        arrival = "Fire is knocking down a small fire in the mixing building. Hazmat has set a decon line upwind. Workers gathered in the lot, some soaked with chemicals.",
+        resources = "You are first in at the triage area past decon. Hazmat and two engines on scene. 4 ambulances 10 min out. Burn center 40 min by ground.",
+        mix = mapOf(Tag.MINOR to 0.40, Tag.DELAYED to 0.28, Tag.IMMEDIATE to 0.24, Tag.DECEASED to 0.08),
+        positions = listOf(
+            "Sitting at the end of the decon line", "Lying on the grass upwind of the building",
+            "Leaning against a truck in the lot", "Near the loading dock",
+            "Brought out of the mixing building by fire", "Sitting on the curb by the gate",
+            "Lying by the guard shack", "Standing by the emergency shower"
+        ),
+        mechanisms = setOf(Mechanism.BURN, Mechanism.BLAST, Mechanism.CHEMICAL, Mechanism.FALL, Mechanism.BLUNT, Mechanism.PENETRATING)
+    )
+
+    val all = listOf(busRollover, officeCollapse, bleachers, plantExplosion)
 }
 
 private class Pick(val rng: Random) {
@@ -127,8 +149,12 @@ object PatientGenerator {
         else -> spot.name
     }
 
-    private fun pickInjuries(tag: Tag, pick: Pick): List<Hurt> {
-        val lib = InjuryLibrary.all
+    // Injuries that can happen at this scene: they share a mechanism with it.
+    fun injuriesFor(scene: Scene): List<InjuryDef> =
+        InjuryLibrary.all.filter { d -> d.mechanisms.any { it in scene.mechanisms } }
+
+    private fun pickInjuries(scene: Scene, tag: Tag, pick: Pick): List<Hurt> {
+        val lib = injuriesFor(scene)
         val first: Hurt = when (tag) {
             Tag.MINOR -> Hurt(pick.one(lib.filter { !it.major }), pick.chance(0.5), emptySet())
             Tag.DELAYED -> Hurt(pick.one(lib.filter { Effect.WALKING in it.can && it.always.all { e -> e == Effect.WALKING } }),
@@ -176,7 +202,7 @@ object PatientGenerator {
             return fill(t, he, his, him).replace("{side}", side).replace("{Side}", side.replaceFirstChar { it.uppercase() })
         }
 
-        val hurts = pickInjuries(tag, pick)
+        val hurts = pickInjuries(scene, tag, pick)
         val fx = hurts.flatMap { it.effects }.toSet()
         val vitals = vitalsFor(tag, fx, pick)
 

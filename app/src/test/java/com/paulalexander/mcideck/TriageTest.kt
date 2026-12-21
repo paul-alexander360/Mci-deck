@@ -111,4 +111,29 @@ class TriageTest {
             assertTrue(p.seen, !(Spot.CHEST in spots && Spot.CHEST_SIDE in spots))
         }
     }
+
+    @Test fun everySceneCanMakeEveryFinding() {
+        for (scene in Scenes.all) {
+            val lib = PatientGenerator.injuriesFor(scene)
+            assertTrue(scene.name, lib.any { !it.major })
+            for (e in Effect.values()) assertTrue("${scene.name} $e", lib.any { e in it.can })
+        }
+    }
+
+    @Test fun injuriesMatchTheScene() {
+        // No burns of any kind where there is no fire or chemical.
+        for (scene in listOf(Scenes.busRollover, Scenes.officeCollapse, Scenes.bleachers))
+            for (seed in 1L..20L) for (p in PatientGenerator.generate(scene, 50, seed))
+                for (line in p.details!!.injuryLines) assertTrue("${scene.name}: $line", !line.contains("burn", ignoreCase = true))
+        // No seatbelt injuries off the road.
+        for (p in PatientGenerator.generate(Scenes.bleachers, 500, 3))
+            assertTrue(p.details!!.injuryLines.none { it.contains("seatbelt") })
+        // The chemical plant does produce chemical burns.
+        val plant = PatientGenerator.generate(Scenes.plantExplosion, 500, 4)
+        assertTrue(plant.any { p -> p.details!!.injuryLines.any { it.contains("chemical") } })
+    }
+
+    @Test fun everyInjuryHasAMechanism() {
+        for (d in InjuryLibrary.all) assertTrue(d.name, d.mechanisms.isNotEmpty())
+    }
 }

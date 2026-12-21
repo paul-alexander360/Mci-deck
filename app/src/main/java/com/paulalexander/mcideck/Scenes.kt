@@ -97,9 +97,13 @@ private enum class Kind(val tag: Tag) {
 
 object PatientGenerator {
 
-    fun generate(scene: Scene, count: Int, seed: Long = System.nanoTime()): List<Patient> {
+    fun generate(scene: Scene, count: Int, seed: Long = System.nanoTime()): List<Patient> =
+        generate(scene, tagCounts(scene, count).toMap(), seed)
+
+    // Exact number of patients for each tag (instructor decks).
+    fun generate(scene: Scene, counts: Map<Tag, Int>, seed: Long = System.nanoTime()): List<Patient> {
         val pick = Pick(Random(seed))
-        val tags = tagCounts(scene, count).flatMap { (t, n) -> List(n) { t } }.shuffled(pick.rng)
+        val tags = counts.flatMap { (t, n) -> List(n) { t } }.shuffled(pick.rng)
         return tags.mapIndexed { i, tag -> makePatient(scene, i + 1, tag, pick) }
     }
 
@@ -130,19 +134,49 @@ object PatientGenerator {
         val look = pick.one(looks.getValue(kind))
         val left = pick.chance(0.5)
         val side = if (left) "left" else "right"
-        val seen = buildString {
-            append(pick.one(scene.positions)).append(". ")
-            append(fill(look.text, he, his, him).replace("{side}", side).replace("{Side}", side.replaceFirstChar { it.uppercase() }))
-        }
-        val injuries = look.spots.flatMap { spot ->
+        fun words(t: String) = fill(t, he, his, him).replace("{side}", side).replace("{Side}", side.replaceFirstChar { it.uppercase() })
+        val seen = pick.one(scene.positions) + ". " + words(look.text)
+        val injuries = look.spots.flatMapIndexed { n, spot ->
             when {
-                !spot.sided -> listOf(Injury(spot))
-                look.both -> listOf(Injury(spot, left = false), Injury(spot, left = true))
-                else -> listOf(Injury(spot, left))
+                !spot.sided -> listOf(Injury(spot, number = n + 1))
+                look.both -> listOf(Injury(spot, left = false, number = n + 1), Injury(spot, left = true, number = n + 1))
+                else -> listOf(Injury(spot, left, number = n + 1))
             }
         }
         val why = if (child) whyKid.getValue(kind) else whyAdult.getValue(kind)
-        return Patient(number, male, age, seen, fill(why, he, his, him), vitals, injuries)
+        val details = detailsFor(kind, age, vitals, pick).copy(
+            injuryLines = look.injuries.map { words(it) },
+            moulage = words(look.moulage),
+            rolePlay = words(pick.one(rolePlay.getValue(kind)))
+        )
+        return Patient(number, male, age, seen, fill(why, he, his, him), vitals, injuries, details)
+    }
+
+    // Vital signs and history that fit the kind of patient, for printed sheets.
+    private fun detailsFor(kind: Kind, age: Int, v: Vitals, pick: Pick): Details {
+        val child = age <= 12
+        val kidHr = if (child) 25 else 0
+        val gcsVoice = if (v.avpu == Avpu.VOICE) 14 else 15
+        val d = when (kind) {
+            Kind.WALKING -> Details(pick.int(80, 105) + kidHr, pick.int(112, 134), pick.int(68, 86), pick.int(97, 99), 15, "Normal", 0, "", "", emptyList(), "", "")
+            Kind.STABLE_HURT -> Details(pick.int(92, 115) + kidHr, pick.int(120, 148), pick.int(74, 92), pick.int(95, 99), gcsVoice, pick.one(listOf("Normal", "Warm, dry", "Flushed")), 0, "", "", emptyList(), "", "")
+            Kind.FAST_BREATHING -> Details(pick.int(112, 132) + kidHr, pick.int(108, 130), pick.int(68, 84), pick.int(85, 91), gcsVoice, "Pale, sweaty", 0, "", "", emptyList(), "", "")
+            Kind.SHOCK -> Details(pick.int(124, 146) + kidHr, pick.int(74, 90), pick.int(42, 58), pick.int(90, 95), pick.int(14, 15), "Pale, cool, clammy", 0, "", "", emptyList(), "", "")
+            Kind.ALTERED -> Details(pick.int(58, 96) + kidHr, pick.int(142, 172), pick.int(86, 102), pick.int(93, 97), pick.int(7, 12), "Normal", 0, "", "", emptyList(), "", "")
+            Kind.AIRWAY -> Details(pick.int(50, 70) + kidHr, pick.int(96, 118), pick.int(58, 74), pick.int(80, 87), pick.int(3, 6), "Dusky", 0, "", "", emptyList(), "", "")
+            Kind.RESCUE_BREATHS -> Details(pick.int(60, 90), pick.int(70, 86), pick.int(40, 52), null, 3, "Gray", 0, "", "", emptyList(), "", "")
+            Kind.APNEIC -> Details(if (v.pulseWhenApneic) pick.int(30, 50) else null, null, null, null, 3, "Pale, cold", 0, "", "", emptyList(), "", "")
+        }
+        val weight = when {
+            age < 1 -> pick.int(5, 9)
+            age <= 12 -> age * 3 + pick.int(6, 10)
+            age <= 17 -> pick.int(40, 72)
+            else -> pick.int(55, 110)
+        }
+        val allergies = pick.one(listOf("None known", "None known", "None known", "None known", "Peanuts", "Penicillin", "Sulfa", "Latex", "Bee stings"))
+        val meds = if (age <= 17) pick.one(listOf("None", "None", "None", "Albuterol inhaler", "ADHD medication"))
+        else pick.one(listOf("None", "None", "Lisinopril", "Metformin", "Albuterol inhaler", "Apixaban (blood thinner)", "Atorvastatin"))
+        return d.copy(weightKg = weight, allergies = allergies, meds = meds)
     }
 
     private fun pickAge(scene: Scene, pick: Pick): Int {
@@ -212,58 +246,134 @@ object PatientGenerator {
         return out
     }
 
-    // What the rescuer sees, and where the injuries go on the body figure.
+    // What the rescuer sees, where the injuries go on the body figure, the injury list
+    // for the printed sheet (one line per spot) and moulage notes for the instructor.
     // {side} is the patient's right or left, picked per patient. both = mark both sides.
-    private class Look(val text: String, val spots: List<Spot> = emptyList(), val both: Boolean = false)
+    private class Look(
+        val text: String,
+        val spots: List<Spot> = emptyList(),
+        val injuries: List<String> = emptyList(),
+        val moulage: String = "No moulage needed.",
+        val both: Boolean = false
+    )
 
     private val looks: Map<Kind, List<Look>> = mapOf(
         Kind.WALKING to listOf(
-            Look("Crying, holding a scraped {side} forearm.", listOf(Spot.FOREARM)),
-            Look("Small cut on the forehead, bleeding has slowed. Talking to friends.", listOf(Spot.HEAD)),
-            Look("Holding {his} {side} wrist. Says it hurts but {he} looks around when you call out.", listOf(Spot.HAND)),
-            Look("Nosebleed, shirt covered in blood. Calm and talking.", listOf(Spot.HEAD)),
-            Look("Limping on a twisted {side} ankle, still bearing weight.", listOf(Spot.ANKLE)),
-            Look("Bruised {side} shoulder and scraped palms. Asking for {his} phone.", listOf(Spot.SHOULDER))
+            Look("Crying, holding a scraped {side} forearm.", listOf(Spot.FOREARM),
+                listOf("Abrasion, {side} forearm"), "Red scrape makeup on the {side} forearm, light dirt."),
+            Look("Small cut on the forehead, bleeding has slowed. Talking to friends.", listOf(Spot.HEAD),
+                listOf("1 inch laceration to the forehead, oozing"), "Small cut on the forehead, trickle of blood down the face."),
+            Look("Holding {his} {side} wrist. Says it hurts but {he} looks around when you call out.", listOf(Spot.HAND),
+                listOf("Possible {side} wrist sprain, swelling, pulses good"), "Light bruise color on the {side} wrist."),
+            Look("Nosebleed, shirt covered in blood. Calm and talking.", listOf(Spot.HEAD),
+                listOf("Nosebleed, controlled with pressure"), "Blood under the nose and down the shirt front."),
+            Look("Limping on a twisted {side} ankle, still bearing weight.", listOf(Spot.ANKLE),
+                listOf("{Side} ankle sprain, mild swelling"), "Bruise color around the {side} ankle."),
+            Look("Bruised {side} shoulder and scraped palms. Asking for {his} phone.", listOf(Spot.SHOULDER),
+                listOf("Contusion, {side} shoulder; abrasions to both palms"), "Bruise on the {side} shoulder, scraped palms.")
         ),
         Kind.STABLE_HURT to listOf(
-            Look("{Side} lower leg bent at an odd angle. Gripping {his} thigh, in a lot of pain.", listOf(Spot.LOWER_LEG)),
-            Look("Says {his} back hurts and won't try to move. Talking clearly.", listOf(Spot.LOWER_BACK)),
-            Look("Deep cut on the {side} thigh, bleeding controlled with a shirt.", listOf(Spot.THIGH)),
-            Look("Swollen, painful {side} hip. Can't put weight on it. Answers every question.", listOf(Spot.HIP)),
-            Look("Burns on both forearms from hot metal. Pink, alert, scared.", listOf(Spot.FOREARM), both = true),
-            Look("Both ankles swollen after landing hard. Color is good.", listOf(Spot.ANKLE), both = true)
+            Look("{Side} lower leg bent at an odd angle. Gripping {his} thigh, in a lot of pain.", listOf(Spot.LOWER_LEG),
+                listOf("Closed fracture, {side} tib/fib, deformity, pulses present"), "Splint-ready deformity: roll a towel under the pant leg at the {side} shin."),
+            Look("Says {his} back hurts and won't try to move. Talking clearly.", listOf(Spot.LOWER_BACK),
+                listOf("Low back pain after the fall, moves all limbs"), "None. Role player holds still and guards the back."),
+            Look("Deep cut on the {side} thigh, bleeding controlled with a shirt.", listOf(Spot.THIGH),
+                listOf("4 inch laceration, {side} thigh, bleeding controlled"), "Gash on the {side} thigh, blood-soaked cloth tied over it."),
+            Look("Swollen, painful {side} hip. Can't put weight on it. Answers every question.", listOf(Spot.HIP),
+                listOf("Possible {side} hip fracture, leg shortened and rotated"), "Turn the {side} foot outward. Bruise color on the hip."),
+            Look("Burns on both forearms from hot metal. Pink, alert, scared.", listOf(Spot.FOREARM),
+                listOf("Partial thickness burns, both forearms"), "Red and blistered burn makeup on both forearms.", both = true),
+            Look("Both ankles swollen after landing hard. Color is good.", listOf(Spot.ANKLE),
+                listOf("Possible fractures, both ankles"), "Bruise color on both ankles.", both = true)
         ),
         Kind.FAST_BREATHING to listOf(
-            Look("Bruising across the chest. Short, quick breaths, can only say a few words.", listOf(Spot.CHEST)),
-            Look("Struggling to breathe, {side} side of the chest not rising well.", listOf(Spot.CHEST_SIDE)),
-            Look("Sitting bolt upright, leaning forward, breathing hard. Bruise on the upper back.", listOf(Spot.UPPER_BACK)),
-            Look("Coughing, gasping, says {his} {side} ribs hurt.", listOf(Spot.CHEST_SIDE))
+            Look("Bruising across the chest. Short, quick breaths, can only say a few words.", listOf(Spot.CHEST),
+                listOf("Chest wall contusion, possible rib fractures"), "Purple bruise band across the chest."),
+            Look("Struggling to breathe, {side} side of the chest not rising well.", listOf(Spot.CHEST_SIDE),
+                listOf("Possible pneumothorax, {side} chest, decreased rise"), "Bruise on the {side} chest. Role player splints that side."),
+            Look("Sitting bolt upright, leaning forward, breathing hard. Bruise on the upper back.", listOf(Spot.UPPER_BACK),
+                listOf("Upper back contusion, respiratory distress"), "Bruise between the shoulder blades. Tripod position."),
+            Look("Coughing, gasping, says {his} {side} ribs hurt.", listOf(Spot.CHEST_SIDE),
+                listOf("Possible rib fractures, {side} side"), "Bruise over the {side} lower ribs.")
         ),
         Kind.SHOCK to listOf(
-            Look("Pale, sweaty, holding {his} stomach. {Side} shin bleeding through {his} pants.", listOf(Spot.ABDOMEN, Spot.LOWER_LEG)),
-            Look("Blood pooling under {his} {side} upper arm. Skin cool and gray.", listOf(Spot.UPPER_ARM)),
-            Look("Pelvis hurts, won't move. Lips pale, skin clammy.", listOf(Spot.PELVIS)),
-            Look("Large wound on the {side} thigh soaking through clothes. Restless and pale.", listOf(Spot.THIGH))
+            Look("Pale, sweaty, holding {his} stomach. {Side} shin bleeding through {his} pants.", listOf(Spot.ABDOMEN, Spot.LOWER_LEG),
+                listOf("Seatbelt bruising across the lower abdomen, guarding", "Open fracture, {side} tib/fib, bleeding controlled with pressure"),
+                "Purple bruise band low on the belly. Exposed bone and blood on the {side} shin. Pale makeup, spray sweat."),
+            Look("Blood pooling under {his} {side} upper arm. Skin cool and gray.", listOf(Spot.UPPER_ARM),
+                listOf("Arterial bleeding, {side} upper arm"), "Deep wound on the {side} upper arm, pool of blood underneath. Gray makeup."),
+            Look("Pelvis hurts, won't move. Lips pale, skin clammy.", listOf(Spot.PELVIS),
+                listOf("Possible unstable pelvis"), "Bruising over the hips. Pale lips, spray sweat."),
+            Look("Large wound on the {side} thigh soaking through clothes. Restless and pale.", listOf(Spot.THIGH),
+                listOf("Large laceration, {side} thigh, uncontrolled bleeding"), "Deep gash on the {side} thigh, clothes soaked in blood. Pale makeup.")
         ),
         Kind.ALTERED to listOf(
-            Look("Large bump on the forehead. Eyes open, keeps asking what happened.", listOf(Spot.HEAD)),
-            Look("Mumbling, doesn't answer questions. Blood in {his} hair.", listOf(Spot.HEAD_BACK)),
-            Look("Eyes closed, moans when touched. Cut on the forehead.", listOf(Spot.HEAD)),
-            Look("Staring, doesn't squeeze your hand when asked. Bruising on the back of the head.", listOf(Spot.HEAD_BACK))
+            Look("Large bump on the forehead. Eyes open, keeps asking what happened.", listOf(Spot.HEAD),
+                listOf("Hematoma to the forehead, repetitive questioning"), "Raised bruise on the forehead."),
+            Look("Mumbling, doesn't answer questions. Blood in {his} hair.", listOf(Spot.HEAD_BACK),
+                listOf("Scalp laceration, back of the head"), "Blood in the hair at the back of the head."),
+            Look("Eyes closed, moans when touched. Cut on the forehead.", listOf(Spot.HEAD),
+                listOf("Forehead laceration, decreased responsiveness"), "Cut on the forehead with dried blood."),
+            Look("Staring, doesn't squeeze your hand when asked. Bruising on the back of the head.", listOf(Spot.HEAD_BACK),
+                listOf("Contusion, back of the head, does not follow commands"), "Bruise color behind the ears.")
         ),
         Kind.AIRWAY to listOf(
-            Look("Lying face up, not moving. Head flexed forward against the seat."),
-            Look("Not moving, chin on {his} chest. No sound. Bruise on the forehead.", listOf(Spot.HEAD)),
-            Look("Lying in an awkward position, head tipped down. Lips dusky.")
+            Look("Lying face up, not moving. Head flexed forward against the seat.",
+                moulage = "Blue-gray lips. Role player breathes only after the airway is opened."),
+            Look("Not moving, chin on {his} chest. No sound. Bruise on the forehead.", listOf(Spot.HEAD),
+                listOf("Forehead contusion, airway obstructed by position"), "Bruise on the forehead, dusky lips."),
+            Look("Lying in an awkward position, head tipped down. Lips dusky.",
+                moulage = "Dusky lip color. Role player breathes only after the airway is opened.")
         ),
         Kind.RESCUE_BREATHS to listOf(
-            Look("Limp and not moving. Lips blue. No chest movement."),
-            Look("Not moving, gray color, no chest rise. Bruising across the chest.", listOf(Spot.CHEST))
+            Look("Limp and not moving. Lips blue. No chest movement.",
+                moulage = "Blue lips. Use a child manikin if you have one."),
+            Look("Not moving, gray color, no chest rise. Bruising across the chest.", listOf(Spot.CHEST),
+                listOf("Chest contusion"), "Bruise across the chest, gray makeup. Use a child manikin if you have one.")
         ),
         Kind.APNEIC to listOf(
-            Look("Not moving. Obvious severe head injury.", listOf(Spot.HEAD)),
-            Look("No chest movement. Pale, cold skin, eyes fixed."),
-            Look("Crushed under heavy debris, not moving. No breath sounds.", listOf(Spot.CHEST, Spot.ABDOMEN))
+            Look("Not moving. Obvious severe head injury.", listOf(Spot.HEAD),
+                listOf("Severe head injury, not compatible with life"), "Heavy head wound makeup. A manikin works well."),
+            Look("No chest movement. Pale, cold skin, eyes fixed.",
+                moulage = "Pale makeup. A manikin works well."),
+            Look("Crushed under heavy debris, not moving. No breath sounds.", listOf(Spot.CHEST, Spot.ABDOMEN),
+                listOf("Crush injury, chest", "Crush injury, abdomen"), "Lay debris props over the chest. A manikin works well.")
+        )
+    )
+
+    // What the role player says and does.
+    private val rolePlay: Map<Kind, List<String>> = mapOf(
+        Kind.WALKING to listOf(
+            "\"Am I in trouble? Can I call my mom?\" Walks when asked. Follows every instruction.",
+            "\"It stings!\" Upset but walks to the collection point when told.",
+            "Wants to help others. Walks fine. Keeps asking where to go."
+        ),
+        Kind.STABLE_HURT to listOf(
+            "\"I can't get up, it hurts too much.\" Answers every question, squeezes hands on command.",
+            "Scared and crying. Will not try to stand. Calm down when someone stays with you.",
+            "\"Please don't move me.\" Talks clearly, knows where you are."
+        ),
+        Kind.FAST_BREATHING to listOf(
+            "Speak only 2 or 3 words at a time. Breathe fast. Grab your ribs when you breathe in.",
+            "\"Can't... breathe.\" Sit up, lean forward, look scared."
+        ),
+        Kind.SHOCK to listOf(
+            "\"My stomach really hurts.\" Anxious, answers questions. Gets quieter if not treated in 10 min.",
+            "Restless and thirsty. \"I feel cold.\" Slow to answer after 5 min.",
+            "\"Am I going to die?\" Pale, keeps trying to sit up, then feels dizzy."
+        ),
+        Kind.ALTERED to listOf(
+            "Ask \"What happened?\" over and over. Don't follow commands. Don't squeeze hands.",
+            "Mumble words that don't make sense. Pull away from pain, don't open your eyes to voice."
+        ),
+        Kind.AIRWAY to listOf(
+            "Unresponsive. Hold your breath until the airway is opened, then breathe slowly with a snoring sound."
+        ),
+        Kind.RESCUE_BREATHS to listOf(
+            "Child manikin, or a role player who stays limp. Begins breathing after the 5 rescue breaths."
+        ),
+        Kind.APNEIC to listOf(
+            "Manikin, or a role player who stays completely still and does not breathe when the airway is opened."
         )
     )
 

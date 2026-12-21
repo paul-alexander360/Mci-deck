@@ -53,7 +53,6 @@ private enum class TStep { PICK, SIZEUP, ASSESS, FEEDBACK, RESULTS, REVIEW_LIST,
 private class Run(val scene: Scene, val patients: List<Patient>, val learn: Boolean) {
     val grades = patients.map { Triage.grade(it) }
     val tags = mutableStateListOf<Tag?>().apply { repeat(patients.size) { add(null) } }
-    val checks = mutableStateListOf<Set<Int>>().apply { repeat(patients.size) { add(emptySet()) } }
     val seconds = LongArray(patients.size)
     var index by mutableIntStateOf(0)
     val startedAt = System.currentTimeMillis()
@@ -220,7 +219,7 @@ fun SystemChip(system: String) {
 }
 
 @Composable
-private fun SceneRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
+fun SceneRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(Color.White)
             .border(BorderStroke(1.5.dp, Ink)).clickable { onClick() },
@@ -240,7 +239,7 @@ private fun SceneRow(name: String, hint: String, selected: Boolean, onClick: () 
 }
 
 @Composable
-private fun Segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+fun Segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(Color.White).border(BorderStroke(1.5.dp, Ink))) {
         options.forEachIndexed { i, label ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
@@ -288,7 +287,7 @@ private fun SizeUp(r: Run, onBack: () -> Unit, onBegin: () -> Unit) {
             InfoCard("Resources", r.scene.resources)
             InfoCard(
                 "Your job",
-                "Triage every patient with START (JumpSTART for children 1 to 8). Tap the checks you would do, then pick a tag.",
+                "Triage every patient with START (JumpSTART for children 1 to 8). Read what you see and the 4 checks, then pick a tag.",
                 dashed = true
             )
         }
@@ -321,32 +320,6 @@ fun Modifier.dashedBorder(color: Color, width: Dp): Modifier = drawBehind {
 }
 
 // ---------- 3. Assess and tag ----------
-
-private data class Check(val label: String, val answer: String)
-
-private fun checksFor(p: Patient): List<Check> {
-    val v = p.vitals
-    val yn = { b: Boolean -> if (b) "YES" else "NO" }
-    val breathing = when {
-        v.breathing -> "YES · ${v.respRate}"
-        v.breathesAfterAirway -> "NO · AIRWAY OPENED: BREATHING ${v.respRate}"
-        !p.isChild -> "NO · AIRWAY OPENED: NONE"
-        !v.pulseWhenApneic -> "NO · NO PULSE"
-        v.breathesAfterRescue -> "NO · PULSE · 5 BREATHS: BREATHING ${v.respRate}"
-        else -> "NO · PULSE · 5 BREATHS: NONE"
-    }
-    return if (p.isChild) listOf(
-        Check("Walk?", yn(v.walks)),
-        Check("Breathing · rate", breathing),
-        Check("Peripheral pulse", yn(v.radialPulse)),
-        Check("AVPU", v.avpu.label.uppercase())
-    ) else listOf(
-        Check("Walk?", yn(v.walks)),
-        Check("Breathing · rate", breathing),
-        Check("Radial · cap refill", "${yn(v.radialPulse)} · ${Triage.fmtSec(v.capRefillSec)}"),
-        Check("Follows commands", yn(v.followsCommands))
-    )
-}
 
 @Composable
 private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
@@ -385,15 +358,11 @@ private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SeenCard(p, "What you see", figureWidth = 80.dp, textSize = 15)
-            val checks = checksFor(p)
-            val open = r.checks[i]
+            val checks = p.checks()
             for (row in 0..1) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (col in 0..1) {
-                        val k = row * 2 + col
-                        CheckBox(checks[k], k in open, Modifier.weight(1f).fillMaxHeight()) {
-                            r.checks[i] = open + k
-                        }
+                        CheckBox(checks[row * 2 + col], Modifier.weight(1f).fillMaxHeight())
                     }
                 }
             }
@@ -422,13 +391,13 @@ private fun SeenCard(p: Patient, label: String, figureWidth: Dp, textSize: Int) 
 }
 
 @Composable
-private fun CheckBox(c: Check, open: Boolean, modifier: Modifier, onOpen: () -> Unit) {
-    val frame = if (open) Modifier.background(Color.White).border(BorderStroke(1.5.dp, Ink))
-    else Modifier.background(Color(0xFFF6F7F8)).dashedBorder(Ink, 1.5.dp).clickable { onOpen() }
-    Column(modifier.heightIn(min = 56.dp).then(frame).padding(horizontal = 9.dp, vertical = 7.dp)) {
+private fun CheckBox(c: Check, modifier: Modifier) {
+    Column(
+        modifier.heightIn(min = 56.dp).background(Color.White).border(BorderStroke(1.5.dp, Ink))
+            .padding(horizontal = 9.dp, vertical = 7.dp)
+    ) {
         MonoLabel(c.label)
-        if (open) Text(c.answer, color = Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
-        else Text("Tap to check", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(c.answer, color = Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -463,9 +432,6 @@ private fun TagStrips(onTag: (Tag) -> Unit) {
 }
 
 // ---------- 4. Feedback ----------
-
-// Which check (0 to 3) answers each algorithm step (0 to 4).
-private val stepToCheck = listOf(0, 1, 1, 2, 3)
 
 @Composable
 private fun Feedback(r: Run, i: Int, button: String, onButton: () -> Unit) {
@@ -505,20 +471,6 @@ private fun Feedback(r: Run, i: Int, button: String, onButton: () -> Unit) {
                 Text(p.why, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
             }
             SeenCard(p, "What you saw", figureWidth = 56.dp, textSize = 13)
-            Column(Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.5.dp, Ink)).padding(12.dp)) {
-                val checks = checksFor(p)
-                val opened = r.checks[i]
-                val needed = stepToCheck.take(g.decidingStep + 1).toSet()
-                val missing = needed - opened
-                Text(
-                    buildString {
-                        append("You checked ${opened.size} of 4. ")
-                        if (missing.isEmpty()) append("Good: you checked everything this patient needed.")
-                        else append("Before tagging, check: " + missing.sorted().joinToString(", ") { checks[it].label.lowercase() } + ".")
-                    },
-                    color = Ink, fontSize = 13.sp, lineHeight = 18.sp
-                )
-            }
         }
         BigButton(button, Modifier.padding(14.dp), onButton)
     }

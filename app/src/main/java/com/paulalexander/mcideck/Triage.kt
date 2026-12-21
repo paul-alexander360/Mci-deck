@@ -53,7 +53,33 @@ enum class Spot(val back: Boolean, val x: Float, val y: Float, val rx: Float, va
     LOWER_BACK(true, 640f, 1185f, 42f, 22f, false)
 }
 
-data class Injury(val spot: Spot, val left: Boolean = false)
+data class Injury(val spot: Spot, val left: Boolean = false, val number: Int = 1)
+
+// The figure's centre line, used to mirror a spot to the other side.
+const val BODY_MIDLINE = 640f
+
+// Where an injury sits on its view, in the figure's drawing units.
+// Spot x is for the patient's right. On the front view the patient's right is on the
+// viewer's left; on the back view it is on the viewer's right.
+fun Injury.drawX(): Float {
+    val onViewerLeft = if (spot.back) left else !left
+    return if (!spot.sided || onViewerLeft) spot.x else 2 * BODY_MIDLINE - spot.x
+}
+
+// Extra detail for printed instructor sheets.
+data class Details(
+    val hr: Int?,            // null = no pulse
+    val sbp: Int?, val dbp: Int?,
+    val spo2: Int?,
+    val gcs: Int,
+    val skin: String,
+    val weightKg: Int,
+    val allergies: String,
+    val meds: String,
+    val injuryLines: List<String>,
+    val moulage: String,
+    val rolePlay: String
+)
 
 data class Patient(
     val number: Int,
@@ -62,7 +88,8 @@ data class Patient(
     val seen: String,       // "What you see"
     val why: String,        // "Why it matters" teaching point
     val vitals: Vitals,
-    val injuries: List<Injury> = emptyList()
+    val injuries: List<Injury> = emptyList(),
+    val details: Details? = null
 ) {
     val isChild: Boolean get() = age in 1..8
     val ageText: String get() = if (age < 1) "infant" else "about $age yrs"
@@ -163,4 +190,31 @@ object Triage {
 
     private val allStartSteps = listOf(Q_WALK, Q_BREATH, Q_RATE, Q_PERF, Q_MENTAL)
     private val allJumpSteps = listOf(Q_WALK, Q_BREATH_KID, Q_RATE_KID, Q_PULSE_KID, Q_AVPU)
+}
+
+// The four triage checks a rescuer does, with the answer for this patient.
+data class Check(val label: String, val answer: String)
+
+fun Patient.checks(): List<Check> {
+    val v = vitals
+    val yn = { b: Boolean -> if (b) "YES" else "NO" }
+    val breathing = when {
+        v.breathing -> "YES · ${v.respRate}"
+        v.breathesAfterAirway -> "NO · AIRWAY OPENED: BREATHING ${v.respRate}"
+        !isChild -> "NO · AIRWAY OPENED: NONE"
+        !v.pulseWhenApneic -> "NO · NO PULSE"
+        v.breathesAfterRescue -> "NO · PULSE · 5 BREATHS: BREATHING ${v.respRate}"
+        else -> "NO · PULSE · 5 BREATHS: NONE"
+    }
+    return if (isChild) listOf(
+        Check("Walk?", yn(v.walks)),
+        Check("Breathing · rate", breathing),
+        Check("Peripheral pulse", yn(v.radialPulse)),
+        Check("AVPU", v.avpu.label.uppercase())
+    ) else listOf(
+        Check("Walk?", yn(v.walks)),
+        Check("Breathing · rate", breathing),
+        Check("Radial · cap refill", "${yn(v.radialPulse)} · ${Triage.fmtSec(v.capRefillSec)}"),
+        Check("Follows commands", yn(v.followsCommands))
+    )
 }

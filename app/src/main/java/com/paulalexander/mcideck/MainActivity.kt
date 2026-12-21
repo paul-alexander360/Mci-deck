@@ -269,7 +269,7 @@ fun SettingsScreen(system: String, onPick: (String) -> Unit, onErrors: () -> Uni
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionLabel("Triage system")
             Text("Used to grade scenarios and to build patient decks.", color = Muted, fontSize = 13.sp)
-            ChoiceRow("START", "Adults. Children 1 to 8 use JumpSTART automatically.", system == "START") { onPick("START") }
+            ChoiceRow("START", "Simple Triage and Rapid Treatment. Walk, breathing, perfusion, mental status.", system == "START") { onPick("START") }
             ChoiceRow("SALT", "Sort, Assess, Lifesaving interventions, Treatment. Adds gray (Expectant).", system == "SALT") { onPick("SALT") }
             Spacer(Modifier.height(14.dp))
             SectionLabel("Support")

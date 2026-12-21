@@ -200,7 +200,7 @@ private fun PickScene(
             )
             if (system != "START") {
                 Text(
-                    "$system grading is coming in a later update. This run uses START, with JumpSTART for children 1 to 8.",
+                    "$system grading is coming in a later update. This run uses START.",
                     color = Ink, fontSize = 12.sp, lineHeight = 16.sp,
                     modifier = Modifier.fillMaxWidth().background(Color(0xFFFFF4CC)).border(BorderStroke(1.dp, Ink)).padding(10.dp)
                 )
@@ -287,7 +287,7 @@ private fun SizeUp(r: Run, onBack: () -> Unit, onBegin: () -> Unit) {
             InfoCard("Resources", r.scene.resources)
             InfoCard(
                 "Your job",
-                "Triage every patient with START (JumpSTART for children 1 to 8). Read what you see and the 4 checks, then pick a tag.",
+                "Triage every patient with START. Read what you see and the 4 checks, then pick a tag.",
                 dashed = true
             )
         }

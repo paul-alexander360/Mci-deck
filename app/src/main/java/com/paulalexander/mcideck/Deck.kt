@@ -111,7 +111,7 @@ fun BuildDeckScreen(system: String, onBack: () -> Unit) {
                 color = Muted, fontSize = 12.sp, lineHeight = 16.sp
             )
             Text(
-                "Children 1 to 8 are graded with JumpSTART. Every sheet has a fold-off evaluator strip with the right tag.",
+                "All patients are adults. Every sheet has a fold-off evaluator strip with the right tag.",
                 color = Muted, fontSize = 12.sp, lineHeight = 16.sp
             )
 

@@ -81,4 +81,10 @@ class TriageTest {
             }
         }
     }
+
+    @Test fun noPatientsUnder18() {
+        for (scene in Scenes.all) for (p in PatientGenerator.generate(scene, 100, 13)) {
+            assertTrue("age ${p.age}", p.age >= 18)
+        }
+    }
 }

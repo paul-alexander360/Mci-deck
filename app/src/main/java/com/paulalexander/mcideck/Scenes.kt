@@ -13,8 +13,6 @@ data class Scene(
     val dispatch: String,
     val arrival: String,
     val resources: String,
-    val childShare: Double,          // share of patients aged 1 to 8 (JumpSTART)
-    val teenShare: Double,           // share aged 9 to 17
     val mix: Map<Tag, Double>,       // how many of each tag to expect
     val positions: List<String>
 )
@@ -22,13 +20,12 @@ data class Scene(
 object Scenes {
     val busRollover = Scene(
         id = "bus",
-        name = "School bus rollover",
-        hint = "Mostly children · JumpSTART applies",
+        name = "Charter bus rollover",
+        hint = "Passengers thrown and trapped",
         place = "Hwy 9 at Mill Creek",
-        dispatch = "Bus vs. guardrail, vehicle on its side in the ditch. Caller reports \"lots of kids hurt.\" Fire en route.",
-        arrival = "Bus on passenger side. Driver out and walking. Students exiting through the roof hatch. Several still inside. No fire, no fuel leak.",
+        dispatch = "Bus vs. guardrail, vehicle on its side in the ditch. Caller reports \"lots of people hurt.\" Fire en route.",
+        arrival = "Bus on passenger side. Driver out and walking. Passengers exiting through the roof hatch. Several still inside. No fire, no fuel leak.",
         resources = "You and your partner are first in. 3 more ambulances 12 min out. Trauma center 35 min by ground.",
-        childShare = 0.45, teenShare = 0.45,
         mix = mapOf(Tag.MINOR to 0.38, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.26, Tag.DECEASED to 0.06),
         positions = listOf(
             "Sitting in the aisle near row 6", "Lying against the windows on the low side",
@@ -46,7 +43,6 @@ object Scenes {
         dispatch = "Partial collapse of a three-story office building during work hours. Multiple callers, people trapped.",
         arrival = "East wall and part of the second floor are down. Heavy dust. Workers walking out the front. Fire has the gas shut off.",
         resources = "You are the second unit in. Fire has two engines and a truck on scene. 4 ambulances 10 min out. Trauma center 20 min.",
-        childShare = 0.0, teenShare = 0.02,
         mix = mapOf(Tag.MINOR to 0.34, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.26, Tag.DECEASED to 0.10),
         positions = listOf(
             "Under a desk near the collapsed wall", "Partly covered by ceiling tiles",
@@ -59,18 +55,17 @@ object Scenes {
     val bleachers = Scene(
         id = "stadium",
         name = "Stadium bleacher failure",
-        hint = "Falls, fractures, mixed ages",
-        place = "Riverside High football field",
-        dispatch = "Section of home bleachers collapsed during a Friday night game. Crowd of about 600.",
-        arrival = "Middle section folded down, roughly 15 feet. People climbing out of the frame. Crowd moving onto the field. Lights still on.",
-        resources = "You are first in. School resource officer on scene. 3 ambulances and an engine 8 min out. Trauma center 25 min.",
-        childShare = 0.18, teenShare = 0.30,
+        hint = "Falls, fractures, crowd",
+        place = "County fairgrounds arena",
+        dispatch = "Section of grandstand bleachers collapsed during an evening concert. Crowd of about 600.",
+        arrival = "Middle section folded down, roughly 15 feet. People climbing out of the frame. Crowd moving onto the arena floor. Lights still on.",
+        resources = "You are first in. Event security on scene. 3 ambulances and an engine 8 min out. Trauma center 25 min.",
         mix = mapOf(Tag.MINOR to 0.40, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.24, Tag.DECEASED to 0.06),
         positions = listOf(
             "At the base of the collapsed section", "Lying across two bleacher boards",
-            "Under the frame near the stairs", "Sitting on the track",
+            "Under the frame near the stairs", "Sitting in the arena dirt",
             "On the grass behind the bleachers", "Tangled in the railing",
-            "Near the concession stand", "Lying on the sideline"
+            "Near the concession stand", "Lying by the stage barrier"
         )
     )
 
@@ -179,14 +174,9 @@ object PatientGenerator {
         return d.copy(weightKg = weight, allergies = allergies, meds = meds)
     }
 
-    private fun pickAge(scene: Scene, pick: Pick): Int {
-        val r = pick.rng.nextDouble()
-        return when {
-            r < scene.childShare -> pick.int(2, 8)
-            r < scene.childShare + scene.teenShare -> pick.int(9, 17)
-            else -> pick.int(19, 78)
-        }
-    }
+    // Adults only (Paul, 2026-12-21): no patients under 18.
+    @Suppress("UNUSED_PARAMETER")
+    private fun pickAge(scene: Scene, pick: Pick): Int = pick.int(18, 80)
 
     private fun pickKind(tag: Tag, child: Boolean, pick: Pick): Kind = when (tag) {
         Tag.MINOR -> Kind.WALKING
@@ -344,7 +334,7 @@ object PatientGenerator {
     // What the role player says and does.
     private val rolePlay: Map<Kind, List<String>> = mapOf(
         Kind.WALKING to listOf(
-            "\"Am I in trouble? Can I call my mom?\" Walks when asked. Follows every instruction.",
+            "\"Is everyone okay? Can I call my family?\" Walks when asked. Follows every instruction.",
             "\"It stings!\" Upset but walks to the collection point when told.",
             "Wants to help others. Walks fine. Keeps asking where to go."
         ),

@@ -94,6 +94,13 @@ object PdfDeck {
         return Figure(x, y, w, h, out)
     }
 
+    // Body area shapes (see BodyRegions), parsed once.
+    private val regionCache = HashMap<String, Path>()
+    private fun regionPath(inj: Injury): Path? {
+        val d = BodyRegions.pathFor(inj) ?: return null
+        return regionCache.getOrPut(d) { PathParser.createPathFromPathData(d) }
+    }
+
     private fun figures(context: Context): Pair<Figure, Figure> {
         val f = front ?: loadFigure(context, R.drawable.body_front, 476f, 10f, 329f, 777f).also { front = it }
         val b = back ?: loadFigure(context, R.drawable.body_back, 485f, 841f, 317f, 779f).also { back = it }
@@ -120,12 +127,23 @@ object PdfDeck {
             val cx = inj.drawX()
             val oval = RectF(cx - s.rx, s.y - s.ry, cx + s.rx, s.y + s.ry)
             val col = markInt(inj.mark)
-            if (inj.mark == Mark.PENETRATING) {
-                // Red circle, not filled.
-                c.drawOval(oval, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 2.2f / k })
-            } else {
-                c.drawOval(oval, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; alpha = 115 })
-                c.drawOval(oval, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 1.0f / k })
+            val area = regionPath(inj)
+            if (area != null) {
+                if (inj.mark == Mark.PENETRATING) {
+                    // Red stripes over the area, so it reads differently from a burn.
+                    c.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; alpha = 38 })
+                    c.save()
+                    c.clipPath(area)
+                    val b = RectF().also { area.computeBounds(it, true) }
+                    val stripe = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; strokeWidth = 2.2f }
+                    var lx = b.left - b.height()
+                    while (lx < b.right) { c.drawLine(lx, b.bottom, lx + b.height(), b.top, stripe); lx += 7f }
+                    c.restore()
+                    c.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 1.6f })
+                } else {
+                    c.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; alpha = 115 })
+                    c.drawPath(area, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 1.0f })
+                }
             }
             if (numbers) {
                 val r = 5f / k

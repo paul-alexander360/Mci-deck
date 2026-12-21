@@ -189,4 +189,11 @@ class TriageTest {
         val ps = PatientGenerator.generate(Scenes.shooting, 100, 8)
         assertTrue(ps.any { p -> p.injuries.any { it.mark == Mark.PENETRATING } })
     }
+
+    @Test fun everySpotHasAShadedArea() {
+        for (spot in Spot.values()) for (left in if (spot.sided) listOf(false, true) else listOf(false)) {
+            val d = BodyRegions.pathFor(Injury(spot, left))
+            assertTrue("$spot left=$left", d != null && d.startsWith("M") && d.endsWith("Z"))
+        }
+    }
 }

@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -33,6 +36,14 @@ fun markColor(m: Mark): Color = when (m) {
     Mark.BLUNT -> MarkBlue
 }
 
+// Body area shapes, parsed once.
+private val regionCache = HashMap<String, Path>()
+
+private fun regionPath(inj: Injury): Path? {
+    val d = BodyRegions.pathFor(inj) ?: return null
+    return regionCache.getOrPut(d) { PathParser().parsePathString(d).toPath() }
+}
+
 @Composable
 fun BodyFigure(injuries: List<Injury>, back: Boolean, modifier: Modifier = Modifier) {
     val vb = if (back) BACK else FRONT
@@ -45,19 +56,29 @@ fun BodyFigure(injuries: List<Injury>, back: Boolean, modifier: Modifier = Modif
         Canvas(Modifier.fillMaxSize()) {
             val k = size.width / vb.w
             for (inj in injuries) {
-                val s = inj.spot
-                if (s.back != back) continue
-                val cx = (inj.drawX() - vb.x) * k
-                val cy = (s.y - vb.y) * k
-                val oval = Rect(cx - s.rx * k, cy - s.ry * k, cx + s.rx * k, cy + s.ry * k)
-
+                if (inj.spot.back != back) continue
+                val path = regionPath(inj) ?: continue
                 val color = markColor(inj.mark)
-                if (inj.mark == Mark.PENETRATING) {
-                    // Red circle, not filled.
-                    drawOval(color, topLeft = oval.topLeft, size = oval.size, style = Stroke(width = maxOf(3.5f * k, 2.dp.toPx())))
-                } else {
-                    drawOval(color.copy(alpha = 0.45f), topLeft = oval.topLeft, size = oval.size)
-                    drawOval(color, topLeft = oval.topLeft, size = oval.size, style = Stroke(width = maxOf(1.5f * k, 1.dp.toPx())))
+                withTransform({
+                    scale(k, k, pivot = Offset.Zero)
+                    translate(-vb.x, -vb.y)
+                }) {
+                    if (inj.mark == Mark.PENETRATING) {
+                        // Red stripes over the area, so it reads differently from a burn.
+                        drawPath(path, color.copy(alpha = 0.15f))
+                        clipPath(path) {
+                            val b = path.getBounds()
+                            var lx = b.left - b.height
+                            while (lx < b.right) {
+                                drawLine(color, Offset(lx, b.bottom), Offset(lx + b.height, b.top), strokeWidth = 2.2f)
+                                lx += 7f
+                            }
+                        }
+                        drawPath(path, color, style = Stroke(width = 1.6f))
+                    } else {
+                        drawPath(path, color.copy(alpha = 0.45f))
+                        drawPath(path, color, style = Stroke(width = 1f))
+                    }
                 }
             }
         }

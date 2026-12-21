@@ -384,10 +384,7 @@ private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.5.dp, Ink)).padding(12.dp)) {
-                MonoLabel("What you see")
-                Text(p.seen, color = Ink, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 4.dp))
-            }
+            SeenCard(p, "What you see", figureWidth = 80.dp, textSize = 15)
             val checks = checksFor(p)
             val open = r.checks[i]
             for (row in 0..1) {
@@ -403,6 +400,24 @@ private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
         }
         MonoLabel("Tap a strip to tag", Modifier.padding(start = 14.dp, bottom = 6.dp))
         TagStrips(onTag)
+    }
+}
+
+// Body figure (front, plus back when an injury is on the back) beside the description.
+@Composable
+private fun SeenCard(p: Patient, label: String, figureWidth: Dp, textSize: Int) {
+    Row(
+        Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.5.dp, Ink)).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        BodyFigure(p.injuries, back = false, modifier = Modifier.width(figureWidth))
+        if (p.injuries.any { it.spot.back }) {
+            BodyFigure(p.injuries, back = true, modifier = Modifier.width(figureWidth))
+        }
+        Column(Modifier.weight(1f).padding(start = 4.dp, top = 2.dp)) {
+            MonoLabel(label)
+            Text(p.seen, color = Ink, fontSize = textSize.sp, lineHeight = (textSize + 6).sp, modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }
 
@@ -486,11 +501,10 @@ private fun Feedback(r: Run, i: Int, button: String, onButton: () -> Unit) {
                 }
             }
             Column(Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.5.dp, Ink)).padding(12.dp)) {
-                MonoLabel("What you saw")
-                Text(p.seen, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
-                MonoLabel("Why it matters", Modifier.padding(top = 10.dp))
+                MonoLabel("Why it matters")
                 Text(p.why, color = Ink, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
             }
+            SeenCard(p, "What you saw", figureWidth = 56.dp, textSize = 13)
             Column(Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.5.dp, Ink)).padding(12.dp)) {
                 val checks = checksFor(p)
                 val opened = r.checks[i]

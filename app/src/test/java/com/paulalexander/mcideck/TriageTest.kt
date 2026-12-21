@@ -73,4 +73,12 @@ class TriageTest {
             assertTrue(d.moulage + d.rolePlay, !(d.moulage + d.rolePlay + d.injuryLines).contains("{"))
         }
     }
+
+    @Test fun deceasedHaveNoCapRefill() {
+        for (scene in Scenes.all) for (p in PatientGenerator.generate(scene, 100, 9)) {
+            if (Triage.grade(p).tag == Tag.DECEASED && !p.isChild) {
+                assertEquals("NO · NO REFILL", p.checks()[2].answer)
+            }
+        }
+    }
 }

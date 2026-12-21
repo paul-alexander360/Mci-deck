@@ -27,10 +27,7 @@ jobs:
           java-version: "17"
 
       - name: Install permanent test signing key
-        run: |
-          mkdir -p ~/.android
-          KEY_OUT=~/.android/debug.keystore
-          base64 -d ci/debug-keystore.b64 > $KEY_OUT
+        run: base64 -d ci/debug-keystore.b64 > ci/debug.keystore
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -42,6 +39,15 @@ jobs:
 
       - name: Build APK
         run: gradle assembleDebug --no-daemon
+
+      - name: Check the APK is signed with the permanent key
+        run: |
+          WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          GOT=$($APKSIGNER verify --print-certs "$APK_PATH" | grep 'SHA-256 digest' | head -1 | awk '{print $NF}')
+          echo "want $WANT"
+          echo "got  $GOT"
+          test "$WANT" = "$GOT"
 
       - name: Rename APK
         run: cp "$APK_PATH" "$APK_NAME"

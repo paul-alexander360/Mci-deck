@@ -183,8 +183,8 @@ object InjuryLibrary {
         major("Impaled object", Spot.CHEST_SIDE, setOf(B), "impaled object, {side} chest", "Piece of glass stuck in the {side} chest.", "Tape a prop shard to the {side} chest."),
 
         // ----- Crush -----
-        major("Crush", Spot.CHEST, setOf(B, D), "crush injury, chest", "Was pinned under debris across the chest.", "Lay debris props over the chest.", always = setOf(B)),
-        major("Crush", Spot.PELVIS, setOf(W, P), "crush injury, pelvis", "Was pinned at the hips under debris.", "Debris props over the hips."),
+        major("Crush", Spot.CHEST, setOf(B, D), "crush injury, chest", "Pinned across the chest.", "Lay debris props over the chest.", always = setOf(B)),
+        major("Crush", Spot.PELVIS, setOf(W, P), "crush injury, pelvis", "Pinned at the hips.", "Debris props over the hips."),
         major("Crush", Spot.LOWER_LEG, setOf(W, P), "crush injury, {side} lower leg", "{Side} lower leg pinned and swollen.", "Debris props over the {side} lower leg."),
 
         // ----- Amputations -----

@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,22 +39,38 @@ import java.io.File
 
 // Instructor mode: build a printable deck of patient sheets.
 
-private val tagOrder = listOf(Tag.IMMEDIATE, Tag.DELAYED, Tag.MINOR, Tag.DECEASED)
+// Same order as the strips at the bottom of a paper triage tag. Green is whatever is left.
+private val setTags = listOf(Tag.DECEASED, Tag.IMMEDIATE, Tag.DELAYED)
+private val colorName = mapOf(Tag.DECEASED to "Black", Tag.IMMEDIATE to "Red", Tag.DELAYED to "Yellow", Tag.MINOR to "Green")
 
 @Composable
 fun BuildDeckScreen(system: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var scene by remember { mutableStateOf(Scenes.busRollover) }
+    var total by remember { mutableIntStateOf(24) }
     val counts = remember { mutableStateMapOf<Tag, Int>().apply { putAll(PatientGenerator.tagCounts(Scenes.busRollover, 24)) } }
     var size by remember { mutableStateOf(SheetSize.HALF) }
     var working by remember { mutableStateOf(false) }
     var made by remember { mutableStateOf<File?>(null) }
     var savedToDownloads by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val total = tagOrder.sumOf { counts[it] ?: 0 }
+    val setSum = setTags.sumOf { counts[it] ?: 0 }
+    val green = total - setSum
 
-    fun fill(n: Int) { counts.putAll(PatientGenerator.tagCounts(scene, n)) }
+    fun fill(n: Int) { total = n; counts.putAll(PatientGenerator.tagCounts(scene, n)) }
+
+    // Lowering the total takes patients back from yellow, then red, then black.
+    fun setTotal(n: Int) {
+        total = n.coerceIn(1, 100)
+        var over = setTags.sumOf { counts[it] ?: 0 } - total
+        for (t in setTags.reversed()) {
+            if (over <= 0) break
+            val take = minOf(over, counts[t] ?: 0)
+            counts[t] = (counts[t] ?: 0) - take
+            over -= take
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Build a patient deck", null, "HOME", onBack, right = { SystemChip(system) })
@@ -63,19 +80,24 @@ fun BuildDeckScreen(system: String, onBack: () -> Unit) {
         ) {
             SectionLabel("Incident")
             for (s in Scenes.all) SceneRow(s.name, s.hint, scene == s) {
-                scene = s; fill(total.coerceAtLeast(1)); made = null
+                scene = s; fill(total); made = null
             }
 
-            SectionLabel("Patients by color")
+            SectionLabel("Patients")
+            CountRow(null, "Total patients", null, total) { setTotal(it); made = null }
+            for (t in setTags) {
+                CountRow(t, colorName.getValue(t), t.label, counts[t] ?: 0) { n ->
+                    // A color can only grow while there are green patients left to take from.
+                    counts[t] = n.coerceIn(0, (counts[t] ?: 0) + green); made = null
+                }
+            }
+            CountRow(Tag.MINOR, "Green", "remaining patients", green, onChange = null)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Fill with the scene's usual mix:", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("Or use the scene's usual mix for:", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 for (n in listOf(10, 24, 50)) SquareButton("$n", Color.White, Ink) { fill(n); made = null }
             }
-            for (t in tagOrder) {
-                CountRow(t, counts[t] ?: 0) { counts[t] = it.coerceIn(0, 100); made = null }
-            }
             Text(
-                "Total: $total patients · ${(total + size.perPage - 1) / size.perPage} pages",
+                "${(total + size.perPage - 1) / size.perPage} pages",
                 color = Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 13.sp
             )
 
@@ -117,7 +139,7 @@ fun BuildDeckScreen(system: String, onBack: () -> Unit) {
             if (working || total == 0) return@BigButton
             working = true; error = null
             val chosen = scene
-            val want = counts.toMap()
+            val want = setTags.associateWith { counts[it] ?: 0 } + (Tag.MINOR to green)
             scope.launch {
                 try {
                     val (f, saved) = withContext(Dispatchers.Default) {
@@ -136,18 +158,23 @@ fun BuildDeckScreen(system: String, onBack: () -> Unit) {
     }
 }
 
+// One counter row. tag = null for the total. onChange = null for the read-only green row.
 @Composable
-private fun CountRow(tag: Tag, count: Int, onChange: (Int) -> Unit) {
+private fun CountRow(tag: Tag?, title: String, note: String?, count: Int, onChange: ((Int) -> Unit)?) {
     Row(
-        Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.5.dp, Ink)).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(if (tag == null) 2.5.dp else 1.5.dp, Ink))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(Modifier.size(16.dp).background(tagColor(tag)).border(BorderStroke(1.dp, Ink)))
-        Text(tag.label.uppercase(), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f).padding(start = 4.dp))
-        SquareButton("−", Color.White, Ink) { onChange(count - 1) }
+        if (tag != null) Box(Modifier.size(16.dp).background(tagColor(tag)).border(BorderStroke(1.dp, Ink)))
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(title.uppercase(), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            if (note != null) Text(note, color = Muted, fontSize = 11.sp)
+        }
+        if (onChange != null) SquareButton("−", Color.White, Ink) { onChange(count - 1) }
         Text("$count", color = Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 18.sp,
             textAlign = TextAlign.Center, modifier = Modifier.width(40.dp))
-        SquareButton("+", Color.White, Ink) { onChange(count + 1) }
+        if (onChange != null) SquareButton("+", Color.White, Ink) { onChange(count + 1) }
     }
 }

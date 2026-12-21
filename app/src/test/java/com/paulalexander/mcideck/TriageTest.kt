@@ -179,4 +179,14 @@ class TriageTest {
             if (Mechanism.CRUSH in scene.mechanisms) assertTrue(scene.name, scene.positions.any { it.where == Where.TRAPPED })
         }
     }
+
+    @Test fun injuryMarksFollowPaulsColors() {
+        assertEquals(Mark.BURN, markFor("Burn"))
+        assertEquals(Mark.CHEMICAL, markFor("Chemical burn"))
+        assertEquals(Mark.PENETRATING, markFor("Gunshot wound"))
+        assertEquals(Mark.PENETRATING, markFor("Impaled object"))
+        for (t in listOf("Fracture", "Laceration", "Crush")) assertEquals(t, Mark.BLUNT, markFor(t))
+        val ps = PatientGenerator.generate(Scenes.shooting, 100, 8)
+        assertTrue(ps.any { p -> p.injuries.any { it.mark == Mark.PENETRATING } })
+    }
 }

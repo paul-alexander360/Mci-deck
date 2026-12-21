@@ -9,9 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
@@ -22,6 +21,17 @@ private class ViewBox(val x: Float, val y: Float, val w: Float, val h: Float)
 
 private val FRONT = ViewBox(476f, 10f, 329f, 777f)
 private val BACK = ViewBox(485f, 841f, 317f, 779f)
+
+// Paul's injury colors: burns red, chemical green, blunt blue, penetrating a red circle.
+val MarkRed = Color(0xFFD7261E)
+val MarkGreen = Color(0xFF1E9E3E)
+val MarkBlue = Color(0xFF1F5FD1)
+
+fun markColor(m: Mark): Color = when (m) {
+    Mark.BURN, Mark.PENETRATING -> MarkRed
+    Mark.CHEMICAL -> MarkGreen
+    Mark.BLUNT -> MarkBlue
+}
 
 @Composable
 fun BodyFigure(injuries: List<Injury>, back: Boolean, modifier: Modifier = Modifier) {
@@ -41,20 +51,14 @@ fun BodyFigure(injuries: List<Injury>, back: Boolean, modifier: Modifier = Modif
                 val cy = (s.y - vb.y) * k
                 val oval = Rect(cx - s.rx * k, cy - s.ry * k, cx + s.rx * k, cy + s.ry * k)
 
-                drawOval(TagRed.copy(alpha = 0.18f), topLeft = oval.topLeft, size = oval.size)
-                val gap = maxOf(7f * k, 3.dp.toPx())
-                val line = maxOf(1.2f * k, 0.8.dp.toPx())
-                clipPath(Path().apply { addOval(oval) }) {
-                    var lx = oval.left - oval.height
-                    while (lx < oval.right) {
-                        drawLine(TagRed, Offset(lx, oval.bottom), Offset(lx + oval.height, oval.top), strokeWidth = line)
-                        lx += gap
-                    }
+                val color = markColor(inj.mark)
+                if (inj.mark == Mark.PENETRATING) {
+                    // Red circle, not filled.
+                    drawOval(color, topLeft = oval.topLeft, size = oval.size, style = Stroke(width = maxOf(3.5f * k, 2.dp.toPx())))
+                } else {
+                    drawOval(color.copy(alpha = 0.45f), topLeft = oval.topLeft, size = oval.size)
+                    drawOval(color, topLeft = oval.topLeft, size = oval.size, style = Stroke(width = maxOf(1.5f * k, 1.dp.toPx())))
                 }
-                drawOval(
-                    TagRed, topLeft = oval.topLeft, size = oval.size,
-                    style = Stroke(width = maxOf(2.5f * k, 1.2.dp.toPx()))
-                )
             }
         }
     }

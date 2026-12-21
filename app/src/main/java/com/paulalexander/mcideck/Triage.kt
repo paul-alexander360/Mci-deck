@@ -53,7 +53,15 @@ enum class Spot(val back: Boolean, val x: Float, val y: Float, val rx: Float, va
     LOWER_BACK(true, 640f, 1185f, 42f, 22f, false)
 }
 
-data class Injury(val spot: Spot, val left: Boolean = false, val number: Int = 1)
+// How an injury is drawn on the body figure (Paul's colors).
+enum class Mark {
+    BURN,         // red shading
+    CHEMICAL,     // green shading
+    BLUNT,        // blue shading: fractures, cuts, crush and other blunt injuries
+    PENETRATING   // red circle, not filled: gunshot, stab, impaled object
+}
+
+data class Injury(val spot: Spot, val left: Boolean = false, val number: Int = 1, val mark: Mark = Mark.BLUNT)
 
 // The figure's centre line, used to mirror a spot to the other side.
 const val BODY_MIDLINE = 640f

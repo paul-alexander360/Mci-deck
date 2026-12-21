@@ -87,6 +87,14 @@ private fun major(type: String, spot: Spot, can: Set<Effect>, name: String, seen
     InjuryDef(type, true, spot, can, always + (if (Effect.WALKING in can) setOf(Effect.WALKING) else emptySet()),
         name, seen, moulage, mechs(type, mech))
 
+// The mark each injury type gets on the body figure.
+fun markFor(type: String): Mark = when (type) {
+    "Burn", "Smoke inhalation" -> Mark.BURN
+    "Chemical burn", "Toxic exposure" -> Mark.CHEMICAL
+    "Penetrating", "Impaled object", "Gunshot wound" -> Mark.PENETRATING
+    else -> Mark.BLUNT   // fractures, lacerations, crush, contusions, sprains, amputations ...
+}
+
 object InjuryLibrary {
     private val W = Effect.WALKING
     private val B = Effect.BREATHING

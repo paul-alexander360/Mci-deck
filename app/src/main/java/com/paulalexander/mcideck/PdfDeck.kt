@@ -58,6 +58,13 @@ object PdfDeck {
     private val MONO = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
     private val MONO_BOLD = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
+    // Paul's injury colors, same as the app.
+    private fun markInt(m: Mark) = when (m) {
+        Mark.BURN, Mark.PENETRATING -> 0xFFD7261E.toInt()
+        Mark.CHEMICAL -> 0xFF1E9E3E.toInt()
+        Mark.BLUNT -> 0xFF1F5FD1.toInt()
+    }
+
     private fun tagInt(t: Tag) = when (t) {
         Tag.DECEASED -> BLACK
         Tag.IMMEDIATE -> RED
@@ -105,24 +112,21 @@ object PdfDeck {
             stroke.strokeWidth = maxOf(w, 0.9f / k)
             c.drawPath(p, stroke)
         }
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RED; alpha = 46 }
-        val hatch = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RED; strokeWidth = 0.7f / k }
-        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RED; style = Paint.Style.STROKE; strokeWidth = 1.1f / k }
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RED }
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK }
         val num = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); typeface = MONO_BOLD; textSize = 6.5f / k; textAlign = Paint.Align.CENTER }
         for (inj in injuries) {
             val s = inj.spot
             if (s.back != isBack) continue
             val cx = inj.drawX()
             val oval = RectF(cx - s.rx, s.y - s.ry, cx + s.rx, s.y + s.ry)
-            c.drawOval(oval, fill)
-            c.save()
-            c.clipPath(Path().apply { addOval(oval, Path.Direction.CW) })
-            val gap = 2.6f / k
-            var lx = oval.left - oval.height()
-            while (lx < oval.right) { c.drawLine(lx, oval.bottom, lx + oval.height(), oval.top, hatch); lx += gap }
-            c.restore()
-            c.drawOval(oval, edge)
+            val col = markInt(inj.mark)
+            if (inj.mark == Mark.PENETRATING) {
+                // Red circle, not filled.
+                c.drawOval(oval, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 2.2f / k })
+            } else {
+                c.drawOval(oval, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; alpha = 115 })
+                c.drawOval(oval, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 1.0f / k })
+            }
             if (numbers) {
                 val r = 5f / k
                 val nx = if (cx <= BODY_MIDLINE) oval.right + r * 0.6f else oval.left - r * 0.6f

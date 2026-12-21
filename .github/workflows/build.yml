@@ -37,6 +37,9 @@ jobs:
         with:
           gradle-version: "8.13"
 
+      - name: Run triage rule tests
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Build APK
         run: gradle assembleDebug --no-daemon
 

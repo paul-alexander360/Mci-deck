@@ -1,0 +1,54 @@
+package com.paulalexander.mcideck
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TriageTest {
+    private fun adult(v: Vitals) = Patient(1, true, 40, "", "", v)
+    private fun child(v: Vitals) = Patient(1, true, 5, "", "", v)
+    private val ok = Vitals(walks = false, breathing = true, respRate = 20, radialPulse = true,
+        capRefillSec = 1.5, followsCommands = true, avpu = Avpu.ALERT)
+
+    @Test fun startWalkingIsMinor() = assertEquals(Tag.MINOR, Triage.grade(adult(ok.copy(walks = true))).tag)
+    @Test fun startNormalIsDelayed() = assertEquals(Tag.DELAYED, Triage.grade(adult(ok)).tag)
+    @Test fun startRate31IsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(adult(ok.copy(respRate = 31))).tag)
+    @Test fun startRate30IsDelayed() = assertEquals(Tag.DELAYED, Triage.grade(adult(ok.copy(respRate = 30))).tag)
+    @Test fun startSlowRefillIsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(adult(ok.copy(capRefillSec = 3.0))).tag)
+    @Test fun startNoRadialIsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(adult(ok.copy(radialPulse = false))).tag)
+    @Test fun startNoCommandsIsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(adult(ok.copy(followsCommands = false))).tag)
+    @Test fun startAirwayIsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(adult(ok.copy(breathing = false, breathesAfterAirway = true))).tag)
+    @Test fun startApneicIsDeceased() = assertEquals(Tag.DECEASED, Triage.grade(adult(ok.copy(breathing = false))).tag)
+
+    @Test fun jumpRate46IsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(child(ok.copy(respRate = 46))).tag)
+    @Test fun jumpRate14IsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(child(ok.copy(respRate = 14))).tag)
+    @Test fun jumpRate40IsDelayed() = assertEquals(Tag.DELAYED, Triage.grade(child(ok.copy(respRate = 40))).tag)
+    @Test fun jumpNoPulseIsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(child(ok.copy(radialPulse = false))).tag)
+    @Test fun jumpPainInappropriateIsImmediate() = assertEquals(Tag.IMMEDIATE, Triage.grade(child(ok.copy(avpu = Avpu.PAIN_INAPPROPRIATE))).tag)
+    @Test fun jumpPainAppropriateIsDelayed() = assertEquals(Tag.DELAYED, Triage.grade(child(ok.copy(avpu = Avpu.PAIN_APPROPRIATE))).tag)
+    @Test fun jumpRescueBreathsIsImmediate() = assertEquals(Tag.IMMEDIATE,
+        Triage.grade(child(ok.copy(breathing = false, pulseWhenApneic = true, breathesAfterRescue = true))).tag)
+    @Test fun jumpNoRescueIsDeceased() = assertEquals(Tag.DECEASED,
+        Triage.grade(child(ok.copy(breathing = false, pulseWhenApneic = true))).tag)
+    @Test fun jumpNoPulseApneicIsDeceased() = assertEquals(Tag.DECEASED, Triage.grade(child(ok.copy(breathing = false))).tag)
+
+    // Every generated patient grades to the tag mix the scene asked for.
+    @Test fun generatorMatchesMix() {
+        for (scene in Scenes.all) for (seed in 1L..200L) {
+            val n = 7 + (seed % 60).toInt()
+            val patients = PatientGenerator.generate(scene, n, seed)
+            assertEquals(n, patients.size)
+            val got = patients.groupingBy { Triage.grade(it).tag }.eachCount()
+            for ((tag, want) in PatientGenerator.tagCounts(scene, n)) {
+                assertEquals("${scene.id} seed $seed $tag", want, got[tag] ?: 0)
+            }
+        }
+    }
+
+    @Test fun everyGradeHasFiveSteps() {
+        for (p in PatientGenerator.generate(Scenes.busRollover, 100, 7)) {
+            val g = Triage.grade(p)
+            assertEquals(5, g.steps.size)
+            assertEquals(g.tag, g.steps[g.decidingStep].result)
+        }
+    }
+}

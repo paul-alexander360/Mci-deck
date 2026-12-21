@@ -108,7 +108,9 @@ fun App(prefs: Prefs) {
                     recent = recent,
                     onRun = { screen = Screen.RUN },
                     onBuild = { screen = Screen.BUILD },
-                    onSettings = { screen = Screen.SETTINGS }
+                    onSettings = { screen = Screen.SETTINGS },
+                    // Closes the app and takes it off the recent apps list.
+                    onClose = { (context as? android.app.Activity)?.finishAndRemoveTask() }
                 )
                 Screen.SETTINGS -> SettingsScreen(
                     system = system,
@@ -180,7 +182,7 @@ fun TagStripe() {
 }
 
 @Composable
-fun HomeScreen(system: String, recent: List<String>, onRun: () -> Unit, onBuild: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(system: String, recent: List<String>, onRun: () -> Unit, onBuild: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TopBar(
             title = "MCI DECK",
@@ -219,6 +221,21 @@ fun HomeScreen(system: String, recent: List<String>, onRun: () -> Unit, onBuild:
                     Text(line, color = Ink, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "CLOSE APP",
+                color = Ink,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.5.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .border(BorderStroke(1.5.dp, Ink))
+                    .clickable { onClose() }
+                    .padding(vertical = 12.dp)
+            )
         }
     }
 }
@@ -404,14 +421,6 @@ fun SquareButton(label: String, fill: Color, text: Color, onClick: () -> Unit) {
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp)
     )
-}
-
-@Composable
-fun ComingNext(title: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        TopBar(title, null, "HOME", onBack)
-        Text("Coming in the next update.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(20.dp))
-    }
 }
 
 // Placeholder for the AdMob banner, added in a later update.

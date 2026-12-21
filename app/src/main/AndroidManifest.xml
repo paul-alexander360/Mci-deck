@@ -12,7 +12,10 @@
         android:theme="@style/Theme.MCIDeck">
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="true">
+            <!-- The app handles these itself, so turning the phone or changing dark mode
+                 doesn't restart it and wipe a scenario in progress. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

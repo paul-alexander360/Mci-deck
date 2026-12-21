@@ -19,6 +19,20 @@ android {
         versionName = "1.0.$runNumber"
     }
 
+    // Every build is signed with the same permanent test key (ci/debug-keystore.b64,
+    // decoded by the workflow), so Android lets each new build update the last one.
+    val permanentKey = rootProject.file("ci/debug.keystore")
+    signingConfigs {
+        getByName("debug") {
+            if (permanentKey.exists()) {
+                storeFile = permanentKey
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

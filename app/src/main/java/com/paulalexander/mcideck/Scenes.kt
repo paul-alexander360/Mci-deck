@@ -119,6 +119,14 @@ object PatientGenerator {
 
     // Picks the injuries. The first injury puts the patient in the target tag; the
     // rest are extra findings that can't change it. START then grades the patient.
+    // Body areas that can only have one injury each. Pelvis and hip count as one area
+    // (Paul: never both on the same patient), and so do the chest and the side of the chest.
+    private fun area(spot: Spot): String = when (spot) {
+        Spot.PELVIS, Spot.HIP -> "pelvis"
+        Spot.CHEST, Spot.CHEST_SIDE -> "chest"
+        else -> spot.name
+    }
+
     private fun pickInjuries(tag: Tag, pick: Pick): List<Hurt> {
         val lib = InjuryLibrary.all
         val first: Hurt = when (tag) {
@@ -145,7 +153,7 @@ object PatientGenerator {
             val pool = lib.filter { d ->
                 (tag != Tag.MINOR || !d.major) &&
                     (tag == Tag.DECEASED || ok.containsAll(d.always)) &&
-                    out.none { it.def.spot == d.spot } &&
+                    out.none { area(it.def.spot) == area(d.spot) } &&
                     out.none { it.def.type == d.type && it.def.spot == d.spot }
             }
             if (pool.isEmpty()) return@repeat

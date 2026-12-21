@@ -103,4 +103,12 @@ class TriageTest {
             else assertTrue(d.name, d.can.isNotEmpty())
         }
     }
+
+    @Test fun neverPelvisAndHipTogether() {
+        for (scene in Scenes.all) for (seed in 1L..40L) for (p in PatientGenerator.generate(scene, 50, seed)) {
+            val spots = p.injuries.map { it.spot }.toSet()
+            assertTrue(p.seen, !(Spot.PELVIS in spots && Spot.HIP in spots))
+            assertTrue(p.seen, !(Spot.CHEST in spots && Spot.CHEST_SIDE in spots))
+        }
+    }
 }

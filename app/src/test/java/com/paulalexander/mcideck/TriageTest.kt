@@ -46,7 +46,7 @@ class TriageTest {
     }
 
     @Test fun everyGradeHasFiveSteps() {
-        for (p in PatientGenerator.generate(Scenes.busRollover, 100, 7)) {
+        for (p in PatientGenerator.generate(Scenes.tourBus, 100, 7)) {
             val g = Triage.grade(p)
             assertEquals(5, g.steps.size)
             assertEquals(g.tag, g.steps[g.decidingStep].result)
@@ -61,7 +61,7 @@ class TriageTest {
 
     @Test fun instructorCountsAreExact() {
         val want = mapOf(Tag.IMMEDIATE to 5, Tag.DELAYED to 3, Tag.MINOR to 0, Tag.DECEASED to 2)
-        val got = PatientGenerator.generate(Scenes.officeCollapse, want, 11).groupingBy { Triage.grade(it).tag }.eachCount()
+        val got = PatientGenerator.generate(Scenes.buildingCollapse, want, 11).groupingBy { Triage.grade(it).tag }.eachCount()
         for ((t, n) in want) assertEquals(t.name, n, got[t] ?: 0)
     }
 
@@ -80,5 +80,83 @@ class TriageTest {
                 assertEquals("NO · NO REFILL", p.checks()[2].answer)
             }
         }
+    }
+
+    @Test fun noPatientsUnder18() {
+        for (scene in Scenes.all) for (p in PatientGenerator.generate(scene, 100, 13)) {
+            assertTrue("age ${p.age}", p.age >= 18)
+        }
+    }
+
+    // The injury library should give lots of different patients, not the same few over and over.
+    @Test fun patientsVary() {
+        val ps = PatientGenerator.generate(Scenes.buildingCollapse, 100, 21)
+        val combos = ps.map { it.details!!.injuryLines.joinToString() }.toSet()
+        assertTrue("only ${combos.size} injury combos in 100 patients", combos.size >= 60)
+        assertTrue("no patient with more than one injury", ps.any { it.details!!.injuryLines.size > 1 })
+    }
+
+    @Test fun libraryEntriesAreSane() {
+        for (d in InjuryLibrary.all) {
+            assertTrue(d.name, d.can.containsAll(d.always))
+            if (!d.major) assertTrue(d.name, d.can.isEmpty())
+            else assertTrue(d.name, d.can.isNotEmpty())
+        }
+    }
+
+    @Test fun neverPelvisAndHipTogether() {
+        for (scene in Scenes.all) for (seed in 1L..40L) for (p in PatientGenerator.generate(scene, 50, seed)) {
+            val spots = p.injuries.map { it.spot }.toSet()
+            assertTrue(p.seen, !(Spot.PELVIS in spots && Spot.HIP in spots))
+            assertTrue(p.seen, !(Spot.CHEST in spots && Spot.CHEST_SIDE in spots))
+        }
+    }
+
+    // Every scene, plus each option on its own, plus all options at once.
+    private val variants: List<Scene> = Scenes.all.flatMap { sc ->
+        listOf(sc) + sc.options.map { sc.with(listOf(it)) } + (if (sc.options.size > 1) listOf(sc.with(sc.options)) else emptyList())
+    }
+
+    @Test fun everySceneCanMakeEveryFinding() {
+        for (scene in variants) {
+            val lib = PatientGenerator.injuriesFor(scene)
+            assertTrue(scene.name, lib.any { !it.major })
+            for (e in Effect.values()) assertTrue("${scene.name} $e", lib.any { e in it.can })
+            // and the generator really honors a mixed deck
+            val want = mapOf(Tag.MINOR to 5, Tag.DELAYED to 5, Tag.IMMEDIATE to 5, Tag.DECEASED to 5)
+            val got = PatientGenerator.generate(scene, want, 17).groupingBy { Triage.grade(it).tag }.eachCount()
+            assertEquals(scene.name, want, got)
+        }
+    }
+
+    @Test fun injuriesMatchTheScene() {
+        // No burns where there is no fire or chemical.
+        for (scene in variants.filter { Mechanism.BURN !in it.mechanisms && Mechanism.CHEMICAL !in it.mechanisms && Mechanism.BLAST !in it.mechanisms })
+            for (seed in 1L..10L) for (p in PatientGenerator.generate(scene, 50, seed))
+                for (line in p.details!!.injuryLines) assertTrue("${scene.name}: $line", !line.contains("burn", ignoreCase = true))
+        // Gunshot wounds only at the shooting.
+        for (scene in variants.filter { it.id != "shooting" })
+            for (p in PatientGenerator.generate(scene, 100, 2))
+                assertTrue(scene.name, p.details!!.injuryLines.none { it.contains("gunshot") })
+        // No seatbelt injuries off the road.
+        for (p in PatientGenerator.generate(Scenes.stadium, 500, 3))
+            assertTrue(p.details!!.injuryLines.none { it.contains("seatbelt") })
+        // Options add their injuries.
+        val chem = PatientGenerator.generate(Scenes.industrial.with(Scenes.industrial.options.take(1)), 500, 4)
+        assertTrue(chem.any { p -> p.details!!.injuryLines.any { it.contains("chemical") } })
+        val plain = PatientGenerator.generate(Scenes.industrial, 500, 4)
+        assertTrue(plain.none { p -> p.details!!.injuryLines.any { it.contains("chemical") } })
+        val fire = PatientGenerator.generate(Scenes.restaurant.with(Scenes.restaurant.options), 500, 4)
+        assertTrue(fire.any { p -> p.details!!.injuryLines.any { it.contains("burn") || it.contains("smoke") } })
+    }
+
+    @Test fun optionsChangeTheName() {
+        val s = Scenes.industrial.with(Scenes.industrial.options)
+        assertEquals("Industrial accident + chemical release + fire + collapse", s.name)
+        assertTrue(s.options.isEmpty())
+    }
+
+    @Test fun everyInjuryHasAMechanism() {
+        for (d in InjuryLibrary.all) assertTrue(d.name, d.mechanisms.isNotEmpty())
     }
 }

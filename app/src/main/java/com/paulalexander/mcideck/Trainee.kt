@@ -79,7 +79,8 @@ fun TraineeFlow(system: String, onHome: () -> Unit, onSaved: (String) -> Unit) {
     var reviewIndex by remember { mutableIntStateOf(0) }
 
     // Picker choices are kept here so they survive going back from Size up.
-    var sceneChoice by remember { mutableStateOf<Scene?>(Scenes.busRollover) }
+    var sceneChoice by remember { mutableStateOf<Scene?>(Scenes.tourBus) }
+    var sceneOpts by remember { mutableStateOf(setOf<SceneOption>()) }
     var count by remember { mutableIntStateOf(24) }
     var learn by remember { mutableStateOf(true) }
 
@@ -118,12 +119,15 @@ fun TraineeFlow(system: String, onHome: () -> Unit, onSaved: (String) -> Unit) {
     if (step == TStep.PICK || r == null) {
         PickScene(
             system = system,
-            scene = sceneChoice, onScene = { sceneChoice = it },
+            scene = sceneChoice, onScene = { sceneChoice = it; sceneOpts = emptySet() },
+            options = sceneOpts, onOptions = { sceneOpts = it },
             count = count, onCount = { count = it },
             learn = learn, onLearn = { learn = it },
             onBack = onHome,
             onStart = {
-                val scene = sceneChoice ?: Scenes.all[Random.nextInt(Scenes.all.size)]
+                // Random incident: random scene, and each of its options on or off at random.
+                val scene = sceneChoice?.with(sceneOpts)
+                    ?: Scenes.all[Random.nextInt(Scenes.all.size)].let { s -> s.with(s.options.filter { Random.nextBoolean() }) }
                 run = Run(scene, PatientGenerator.generate(scene, count), learn)
                 step = TStep.SIZEUP
             }
@@ -159,6 +163,7 @@ fun TraineeFlow(system: String, onHome: () -> Unit, onSaved: (String) -> Unit) {
 private fun PickScene(
     system: String,
     scene: Scene?, onScene: (Scene?) -> Unit,
+    options: Set<SceneOption>, onOptions: (Set<SceneOption>) -> Unit,
     count: Int, onCount: (Int) -> Unit,
     learn: Boolean, onLearn: (Boolean) -> Unit,
     onBack: () -> Unit, onStart: () -> Unit
@@ -171,7 +176,10 @@ private fun PickScene(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionLabel("Incident")
-            for (s in Scenes.all) SceneRow(s.name, s.hint, scene == s) { onScene(s) }
+            for (s in Scenes.all) {
+                SceneRow(s.name, s.hint, scene == s) { onScene(s) }
+                if (scene == s) SceneOptions(s, options, onOptions)
+            }
             SceneRow("Random incident", "Surprise me", scene == null) { onScene(null) }
 
             SectionLabel("Patients")
@@ -200,7 +208,7 @@ private fun PickScene(
             )
             if (system != "START") {
                 Text(
-                    "$system grading is coming in a later update. This run uses START, with JumpSTART for children 1 to 8.",
+                    "$system grading is coming in a later update. This run uses START.",
                     color = Ink, fontSize = 12.sp, lineHeight = 16.sp,
                     modifier = Modifier.fillMaxWidth().background(Color(0xFFFFF4CC)).border(BorderStroke(1.dp, Ink)).padding(10.dp)
                 )
@@ -235,6 +243,31 @@ fun SceneRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit)
                 .background(if (selected) Ink else Color.White)
                 .border(BorderStroke(1.dp, if (selected) Ink else Line))
         )
+    }
+}
+
+// Toggles for a scene's options (fire, chemical release ...), shown under the selected scene.
+@Composable
+fun SceneOptions(scene: Scene, on: Set<SceneOption>, onChange: (Set<SceneOption>) -> Unit) {
+    if (scene.options.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("ADD TO THIS SCENE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        for (o in scene.options) {
+            val checked = o in on
+            Row(
+                Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.dp, Ink))
+                    .clickable { onChange(if (checked) on - o else on + o) }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    Modifier.size(16.dp).background(if (checked) Ink else Color.White).border(BorderStroke(1.5.dp, Ink)),
+                    contentAlignment = Alignment.Center
+                ) { if (checked) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                Text(o.label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
@@ -287,7 +320,7 @@ private fun SizeUp(r: Run, onBack: () -> Unit, onBegin: () -> Unit) {
             InfoCard("Resources", r.scene.resources)
             InfoCard(
                 "Your job",
-                "Triage every patient with START (JumpSTART for children 1 to 8). Read what you see and the 4 checks, then pick a tag.",
+                "Triage every patient with START. Read what you see and the 4 checks, then pick a tag.",
                 dashed = true
             )
         }

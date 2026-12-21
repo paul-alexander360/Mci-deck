@@ -47,9 +47,10 @@ private val colorName = mapOf(Tag.DECEASED to "Black", Tag.IMMEDIATE to "Red", T
 fun BuildDeckScreen(system: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var scene by remember { mutableStateOf(Scenes.busRollover) }
+    var scene by remember { mutableStateOf(Scenes.tourBus) }
+    var sceneOpts by remember { mutableStateOf(setOf<SceneOption>()) }
     var total by remember { mutableIntStateOf(24) }
-    val counts = remember { mutableStateMapOf<Tag, Int>().apply { putAll(PatientGenerator.tagCounts(Scenes.busRollover, 24)) } }
+    val counts = remember { mutableStateMapOf<Tag, Int>().apply { putAll(PatientGenerator.tagCounts(Scenes.tourBus, 24)) } }
     var size by remember { mutableStateOf(SheetSize.HALF) }
     var working by remember { mutableStateOf(false) }
     var made by remember { mutableStateOf<File?>(null) }
@@ -79,8 +80,11 @@ fun BuildDeckScreen(system: String, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionLabel("Incident")
-            for (s in Scenes.all) SceneRow(s.name, s.hint, scene == s) {
-                scene = s; fill(total); made = null
+            for (s in Scenes.all) {
+                SceneRow(s.name, s.hint, scene == s) {
+                    scene = s; sceneOpts = emptySet(); fill(total); made = null
+                }
+                if (scene == s) SceneOptions(s, sceneOpts) { sceneOpts = it; made = null }
             }
 
             SectionLabel("Patients")
@@ -111,7 +115,7 @@ fun BuildDeckScreen(system: String, onBack: () -> Unit) {
                 color = Muted, fontSize = 12.sp, lineHeight = 16.sp
             )
             Text(
-                "Children 1 to 8 are graded with JumpSTART. Every sheet has a fold-off evaluator strip with the right tag.",
+                "All patients are adults. Every sheet has a fold-off evaluator strip with the right tag.",
                 color = Muted, fontSize = 12.sp, lineHeight = 16.sp
             )
 
@@ -138,7 +142,7 @@ fun BuildDeckScreen(system: String, onBack: () -> Unit) {
         BigButton(if (working) "MAKING PDF…" else "MAKE PDF", Modifier.padding(14.dp)) {
             if (working || total == 0) return@BigButton
             working = true; error = null
-            val chosen = scene
+            val chosen = scene.with(sceneOpts)
             val want = setTags.associateWith { counts[it] ?: 0 } + (Tag.MINOR to green)
             scope.launch {
                 try {

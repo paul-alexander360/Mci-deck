@@ -87,4 +87,20 @@ class TriageTest {
             assertTrue("age ${p.age}", p.age >= 18)
         }
     }
+
+    // The injury library should give lots of different patients, not the same few over and over.
+    @Test fun patientsVary() {
+        val ps = PatientGenerator.generate(Scenes.officeCollapse, 100, 21)
+        val combos = ps.map { it.details!!.injuryLines.joinToString() }.toSet()
+        assertTrue("only ${combos.size} injury combos in 100 patients", combos.size >= 60)
+        assertTrue("no patient with more than one injury", ps.any { it.details!!.injuryLines.size > 1 })
+    }
+
+    @Test fun libraryEntriesAreSane() {
+        for (d in InjuryLibrary.all) {
+            assertTrue(d.name, d.can.containsAll(d.always))
+            if (!d.major) assertTrue(d.name, d.can.isEmpty())
+            else assertTrue(d.name, d.can.isNotEmpty())
+        }
+    }
 }

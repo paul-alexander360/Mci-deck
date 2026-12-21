@@ -32,13 +32,37 @@ data class Vitals(
     val avpu: Avpu
 )
 
+// A spot on the body figure. x, y, rx, ry are in the figure's own drawing units,
+// x for the patient's RIGHT side. Left side is mirrored. back = drawn on the back view.
+enum class Spot(val back: Boolean, val x: Float, val y: Float, val rx: Float, val ry: Float, val sided: Boolean) {
+    HEAD(false, 640f, 70f, 30f, 38f, false),
+    CHEST(false, 640f, 255f, 55f, 26f, false),
+    CHEST_SIDE(false, 607f, 262f, 26f, 30f, true),
+    SHOULDER(false, 568f, 215f, 18f, 16f, true),
+    ABDOMEN(false, 640f, 345f, 42f, 22f, false),
+    PELVIS(false, 640f, 405f, 52f, 14f, false),
+    HIP(false, 598f, 410f, 18f, 16f, true),
+    UPPER_ARM(false, 562f, 285f, 12f, 30f, true),
+    FOREARM(false, 540f, 370f, 12f, 30f, true),
+    HAND(false, 518f, 440f, 15f, 18f, true),
+    THIGH(false, 607f, 500f, 18f, 40f, true),
+    LOWER_LEG(false, 605f, 655f, 13f, 32f, true),
+    ANKLE(false, 610f, 735f, 12f, 12f, true),
+    HEAD_BACK(true, 640f, 890f, 32f, 34f, false),
+    UPPER_BACK(true, 640f, 1050f, 55f, 30f, false),
+    LOWER_BACK(true, 640f, 1185f, 42f, 22f, false)
+}
+
+data class Injury(val spot: Spot, val left: Boolean = false)
+
 data class Patient(
     val number: Int,
     val male: Boolean,
     val age: Int,
     val seen: String,       // "What you see"
     val why: String,        // "Why it matters" teaching point
-    val vitals: Vitals
+    val vitals: Vitals,
+    val injuries: List<Injury> = emptyList()
 ) {
     val isChild: Boolean get() = age in 1..8
     val ageText: String get() = if (age < 1) "infant" else "about $age yrs"

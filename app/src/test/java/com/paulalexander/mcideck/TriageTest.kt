@@ -1,6 +1,7 @@
 package com.paulalexander.mcideck
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TriageTest {
@@ -49,6 +50,12 @@ class TriageTest {
             val g = Triage.grade(p)
             assertEquals(5, g.steps.size)
             assertEquals(g.tag, g.steps[g.decidingStep].result)
+        }
+    }
+
+    @Test fun noPlaceholdersLeftInText() {
+        for (scene in Scenes.all) for (p in PatientGenerator.generate(scene, 100, 3)) {
+            assertTrue(p.seen + " / " + p.why, !p.seen.contains("{") && !p.why.contains("{"))
         }
     }
 }

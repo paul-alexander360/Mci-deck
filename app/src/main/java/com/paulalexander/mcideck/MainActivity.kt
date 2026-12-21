@@ -273,6 +273,7 @@ fun SettingsScreen(system: String, onPick: (String) -> Unit, onErrors: () -> Uni
             ChoiceRow("SALT", "Sort, Assess, Lifesaving interventions, Treatment. Adds gray (Expectant).", system == "SALT") { onPick("SALT") }
             Spacer(Modifier.height(14.dp))
             SectionLabel("Support")
+            UpdateRow()
             ChoiceRowPlain("Error report", "If the app ever crashes, the details are saved here to copy or share.", onErrors)
             Spacer(Modifier.height(24.dp))
             Text(

@@ -46,6 +46,9 @@ jobs:
       - name: Rename APK
         run: cp "$APK_PATH" "$APK_NAME"
 
+      - name: Write version number for the in-app update check
+        run: echo "${{ github.run_number }}" > version.txt
+
       - name: Upload APK to this run
         uses: actions/upload-artifact@v4
         with:
@@ -60,4 +63,6 @@ jobs:
           name: Latest test build
           prerelease: false
           make_latest: true
-          files: MCIDeck.apk
+          files: |
+            MCIDeck.apk
+            version.txt

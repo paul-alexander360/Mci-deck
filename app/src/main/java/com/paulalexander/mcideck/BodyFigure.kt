@@ -23,9 +23,6 @@ private class ViewBox(val x: Float, val y: Float, val w: Float, val h: Float)
 private val FRONT = ViewBox(476f, 10f, 329f, 777f)
 private val BACK = ViewBox(485f, 841f, 317f, 779f)
 
-// The figure's centre line, used to mirror a spot to the other side.
-private const val MIDLINE = 640f
-
 @Composable
 fun BodyFigure(injuries: List<Injury>, back: Boolean, modifier: Modifier = Modifier) {
     val vb = if (back) BACK else FRONT
@@ -40,11 +37,7 @@ fun BodyFigure(injuries: List<Injury>, back: Boolean, modifier: Modifier = Modif
             for (inj in injuries) {
                 val s = inj.spot
                 if (s.back != back) continue
-                // Spot x is for the patient's right. On the front view the patient's
-                // right is on the viewer's left; on the back view it is on the right.
-                val onViewerLeft = if (back) inj.left else !inj.left
-                val x = if (!s.sided || onViewerLeft) s.x else 2 * MIDLINE - s.x
-                val cx = (x - vb.x) * k
+                val cx = (inj.drawX() - vb.x) * k
                 val cy = (s.y - vb.y) * k
                 val oval = Rect(cx - s.rx * k, cy - s.ry * k, cx + s.rx * k, cy + s.ry * k)
 

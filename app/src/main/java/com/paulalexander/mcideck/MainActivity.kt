@@ -126,7 +126,7 @@ fun App(prefs: Prefs) {
                         prefs.recent = recent
                     }
                 )
-                Screen.BUILD -> ComingNext("Build a patient deck", onBack = { screen = Screen.HOME })
+                Screen.BUILD -> BuildDeckScreen(system = system, onBack = { screen = Screen.HOME })
             }
         }
         AdSpace()

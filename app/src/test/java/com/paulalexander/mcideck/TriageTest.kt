@@ -58,4 +58,19 @@ class TriageTest {
             assertTrue(p.seen + " / " + p.why, !p.seen.contains("{") && !p.why.contains("{"))
         }
     }
+
+    @Test fun instructorCountsAreExact() {
+        val want = mapOf(Tag.IMMEDIATE to 5, Tag.DELAYED to 3, Tag.MINOR to 0, Tag.DECEASED to 2)
+        val got = PatientGenerator.generate(Scenes.officeCollapse, want, 11).groupingBy { Triage.grade(it).tag }.eachCount()
+        for ((t, n) in want) assertEquals(t.name, n, got[t] ?: 0)
+    }
+
+    @Test fun everyInjurySpotHasAListLine() {
+        for (scene in Scenes.all) for (p in PatientGenerator.generate(scene, 100, 5)) {
+            val d = p.details!!
+            val numbers = p.injuries.map { it.number }.toSet()
+            assertEquals(p.seen, numbers.size, d.injuryLines.size)
+            assertTrue(d.moulage + d.rolePlay, !(d.moulage + d.rolePlay + d.injuryLines).contains("{"))
+        }
+    }
 }

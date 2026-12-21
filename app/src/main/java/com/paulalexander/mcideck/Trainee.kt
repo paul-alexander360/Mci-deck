@@ -220,7 +220,7 @@ fun SystemChip(system: String) {
 }
 
 @Composable
-private fun SceneRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
+fun SceneRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(Color.White)
             .border(BorderStroke(1.5.dp, Ink)).clickable { onClick() },
@@ -240,7 +240,7 @@ private fun SceneRow(name: String, hint: String, selected: Boolean, onClick: () 
 }
 
 @Composable
-private fun Segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+fun Segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(Color.White).border(BorderStroke(1.5.dp, Ink))) {
         options.forEachIndexed { i, label ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
@@ -322,32 +322,6 @@ fun Modifier.dashedBorder(color: Color, width: Dp): Modifier = drawBehind {
 
 // ---------- 3. Assess and tag ----------
 
-private data class Check(val label: String, val answer: String)
-
-private fun checksFor(p: Patient): List<Check> {
-    val v = p.vitals
-    val yn = { b: Boolean -> if (b) "YES" else "NO" }
-    val breathing = when {
-        v.breathing -> "YES · ${v.respRate}"
-        v.breathesAfterAirway -> "NO · AIRWAY OPENED: BREATHING ${v.respRate}"
-        !p.isChild -> "NO · AIRWAY OPENED: NONE"
-        !v.pulseWhenApneic -> "NO · NO PULSE"
-        v.breathesAfterRescue -> "NO · PULSE · 5 BREATHS: BREATHING ${v.respRate}"
-        else -> "NO · PULSE · 5 BREATHS: NONE"
-    }
-    return if (p.isChild) listOf(
-        Check("Walk?", yn(v.walks)),
-        Check("Breathing · rate", breathing),
-        Check("Peripheral pulse", yn(v.radialPulse)),
-        Check("AVPU", v.avpu.label.uppercase())
-    ) else listOf(
-        Check("Walk?", yn(v.walks)),
-        Check("Breathing · rate", breathing),
-        Check("Radial · cap refill", "${yn(v.radialPulse)} · ${Triage.fmtSec(v.capRefillSec)}"),
-        Check("Follows commands", yn(v.followsCommands))
-    )
-}
-
 @Composable
 private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
     val i = r.index
@@ -385,7 +359,7 @@ private fun Assess(r: Run, onEnd: () -> Unit, onTag: (Tag) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SeenCard(p, "What you see", figureWidth = 80.dp, textSize = 15)
-            val checks = checksFor(p)
+            val checks = p.checks()
             val open = r.checks[i]
             for (row in 0..1) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -506,7 +480,7 @@ private fun Feedback(r: Run, i: Int, button: String, onButton: () -> Unit) {
             }
             SeenCard(p, "What you saw", figureWidth = 56.dp, textSize = 13)
             Column(Modifier.fillMaxWidth().background(Color.White).border(BorderStroke(1.5.dp, Ink)).padding(12.dp)) {
-                val checks = checksFor(p)
+                val checks = p.checks()
                 val opened = r.checks[i]
                 val needed = stepToCheck.take(g.decidingStep + 1).toSet()
                 val missing = needed - opened

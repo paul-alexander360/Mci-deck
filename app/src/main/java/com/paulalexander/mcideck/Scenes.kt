@@ -5,11 +5,21 @@ import kotlin.random.Random
 
 // Incident scenes and the patient generator. Pure Kotlin, no Android.
 
+// Where a patient is found. WALKED places (sitting on the curb) only go to patients
+// who can walk; TRAPPED places (pinned under a beam) only to patients who can't, and
+// crush injuries always get one. DOWN places (lying in the street) fit anyone.
+enum class Where { WALKED, DOWN, TRAPPED }
+data class Pos(val text: String, val where: Where)
+private fun w(text: String) = Pos(text, Where.WALKED)
+private fun d(text: String) = Pos(text, Where.DOWN)
+private fun t(text: String) = Pos(text, Where.TRAPPED)
+
 // Something the user can add to a scene, like a fire after a car hits a restaurant.
 data class SceneOption(
     val label: String,               // shown as a toggle under the scene: "Fire"
     val mechanisms: Set<Mechanism>,  // added to the scene's mechanisms when it's on
-    val arrival: String              // added to the "on arrival" text
+    val arrival: String,             // added to the "on arrival" text
+    val positions: List<Pos> = emptyList()  // extra places patients can be found
 )
 
 data class Scene(
@@ -21,7 +31,7 @@ data class Scene(
     val arrival: String,
     val resources: String,
     val mix: Map<Tag, Double>,       // how many of each tag to expect
-    val positions: List<String>,
+    val positions: List<Pos>,
     val mechanisms: Set<Mechanism>,  // main mechanisms: any injury they cause can happen here
     val options: List<SceneOption> = emptyList(),
     // Side mechanisms, like falls while fleeing a shooting: only used for minor injuries
@@ -37,6 +47,7 @@ data class Scene(
             name = name + " + " + chosen.joinToString(" + ") { it.label.lowercase() },
             arrival = arrival + " " + chosen.joinToString(" ") { it.arrival },
             mechanisms = mechanisms + chosen.flatMap { it.mechanisms },
+            positions = positions + chosen.flatMap { it.positions },
             sideMechanisms = sideMechanisms - chosen.flatMap { it.mechanisms }.toSet(),
             options = emptyList()
         )
@@ -64,9 +75,9 @@ object Scenes {
         resources = "You are first in. Fire has an engine and a rescue 6 min out. 3 more ambulances 15 min out. Trauma center 30 min by ground, helicopter on standby.",
         mix = mapOf(Tag.MINOR to 0.38, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.25, Tag.DECEASED to 0.07),
         positions = listOf(
-            "Still belted in the overturned van", "Sitting on the guardrail", "Behind the wheel of a crushed sedan",
-            "Lying on the pavement between two cars", "In the back seat of a pickup", "Lying on the shoulder",
-            "Lying in the median grass", "Trapped in the van's third row"
+            t("Still belted in the overturned van"), w("Sitting on the guardrail"), w("Walking between the cars"), t("Behind the wheel of a crushed sedan"),
+            d("Lying on the pavement between two cars"), d("In the back seat of a pickup"), d("Lying on the shoulder"),
+            d("Lying in the median grass"), t("Trapped in the van's third row")
         ),
         mechanisms = setOf(VEH, STRUCK, CRUSH, PEN)
     )
@@ -81,10 +92,10 @@ object Scenes {
         resources = "You and your partner are first in. 3 more ambulances 12 min out. Trauma center 35 min by ground.",
         mix = mapOf(Tag.MINOR to 0.38, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.26, Tag.DECEASED to 0.06),
         positions = listOf(
-            "Sitting in the aisle near row 6", "Lying against the windows on the low side",
-            "Wedged between two seats", "Lying in the ditch beside the bus",
-            "Sitting on the grass by the roof hatch", "Near the rear emergency door",
-            "Pinned under a seat back", "Leaning against the front wheel"
+            d("Sitting in the aisle near row 6"), d("Lying against the windows on the low side"),
+            t("Wedged between two seats"), d("Lying in the ditch beside the bus"),
+            w("Sitting on the grass by the roof hatch"), d("Near the rear emergency door"),
+            t("Pinned under a seat back"), w("Leaning against the front wheel")
         ),
         mechanisms = setOf(VEH, STRUCK, CRUSH, PEN)
     )
@@ -99,13 +110,14 @@ object Scenes {
         resources = "You are first in. Engine 4 min out. 3 more ambulances 10 min out. Trauma center 20 min.",
         mix = mapOf(Tag.MINOR to 0.42, Tag.DELAYED to 0.28, Tag.IMMEDIATE to 0.23, Tag.DECEASED to 0.07),
         positions = listOf(
-            "Pinned under the SUV's front bumper", "Lying among broken tables", "Sitting on the curb outside",
-            "In the booth by the window", "Behind the counter", "Lying in the broken glass by the door",
-            "Still in the driver's seat", "Sitting in the parking lot"
+            t("Pinned under the SUV's front bumper"), d("Lying among broken tables"), w("Sitting on the curb outside"),
+            d("In the booth by the window"), d("Behind the counter"), d("Lying in the broken glass by the door"),
+            d("Still in the driver's seat"), w("Sitting in the parking lot"), t("Trapped between the SUV and the wall")
         ),
         mechanisms = setOf(VEH, STRUCK, CRUSH, PEN),
         sideMechanisms = setOf(FALL),
-        options = listOf(SceneOption("Fire", setOf(FIRE), "Smoke coming from under the SUV's hood and the kitchen. Fire spreading along the front wall."))
+        options = listOf(SceneOption("Fire", setOf(FIRE), "Smoke coming from under the SUV's hood and the kitchen. Fire spreading along the front wall.",
+            listOf(d("Carried out of the smoky kitchen by fire"))))
     )
 
     val pedestrians = Scene(
@@ -118,9 +130,9 @@ object Scenes {
         resources = "You are first in. Police on scene. Engine and 4 ambulances 8 min out. Trauma center 15 min.",
         mix = mapOf(Tag.MINOR to 0.36, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.25, Tag.DECEASED to 0.09),
         positions = listOf(
-            "Lying in the street", "Under the front of the car", "Against a vendor table",
-            "Sitting on the curb", "Lying under a collapsed tent", "On the sidewalk by the produce stand",
-            "Thrown onto a parked car's hood", "Sitting against a light pole"
+            d("Lying in the street"), t("Under the front of the car"), d("Against a vendor table"),
+            w("Sitting on the curb"), d("Lying under a collapsed tent"), d("On the sidewalk by the produce stand"),
+            d("Thrown onto a parked car's hood"), w("Sitting against a light pole")
         ),
         mechanisms = setOf(STRUCK, FALL, CRUSH)
     )
@@ -135,9 +147,9 @@ object Scenes {
         resources = "You are with the first rescue task force. More teams staging. 6 ambulances at staging. Two trauma centers 15 and 25 min.",
         mix = mapOf(Tag.MINOR to 0.34, Tag.DELAYED to 0.26, Tag.IMMEDIATE to 0.28, Tag.DECEASED to 0.12),
         positions = listOf(
-            "Under a food court table", "Lying by the escalator", "In the hallway to the restrooms",
-            "Hiding in a store's back room", "Sitting against a pillar", "Lying near the main entrance",
-            "Behind the pretzel counter", "Fell on the stairs while running"
+            d("Under a food court table"), d("Lying by the escalator"), d("In the hallway to the restrooms"),
+            w("Hiding in a store's back room"), w("Walked out to the parking lot"), d("Sitting against a pillar"), d("Lying near the main entrance"),
+            d("Behind the pretzel counter"), d("Fell on the stairs while running")
         ),
         mechanisms = setOf(GUN),
         sideMechanisms = setOf(FALL)   // hurt in the rush to get out
@@ -153,10 +165,10 @@ object Scenes {
         resources = "You are first in. Event security on scene. 3 ambulances and an engine 8 min out. Trauma center 25 min.",
         mix = mapOf(Tag.MINOR to 0.40, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.24, Tag.DECEASED to 0.06),
         positions = listOf(
-            "At the base of the collapsed section", "Lying across two bleacher boards",
-            "Under the frame near the stairs", "Sitting in the arena dirt",
-            "On the grass behind the bleachers", "Tangled in the railing",
-            "Near the concession stand", "Lying by the stage barrier"
+            d("At the base of the collapsed section"), d("Lying across two bleacher boards"),
+            t("Under the frame near the stairs"), w("Sitting in the arena dirt"),
+            w("On the grass behind the bleachers"), t("Tangled in the railing"),
+            w("Near the concession stand"), d("Lying by the stage barrier")
         ),
         mechanisms = setOf(FALL, STRUCK, CRUSH)
     )
@@ -171,10 +183,10 @@ object Scenes {
         resources = "You are the second unit in. Fire has two engines and a truck on scene. 4 ambulances 10 min out. Trauma center 20 min.",
         mix = mapOf(Tag.MINOR to 0.34, Tag.DELAYED to 0.30, Tag.IMMEDIATE to 0.26, Tag.DECEASED to 0.10),
         positions = listOf(
-            "Under a desk near the collapsed wall", "Partly covered by ceiling tiles",
-            "Sitting in the stairwell", "Lying in the parking lot by the front door",
-            "In a hallway full of dust", "Beside a fallen bookshelf",
-            "Pinned under a beam", "Sitting on the front steps"
+            d("Under a desk near the collapsed wall"), d("Partly covered by ceiling tiles"),
+            w("Sitting in the stairwell"), d("Lying in the parking lot by the front door"),
+            d("In a hallway full of dust"), d("Beside a fallen bookshelf"),
+            t("Pinned under a beam"), w("Sitting on the front steps"), t("Trapped under a slab of the second floor")
         ),
         mechanisms = setOf(FALL, STRUCK, CRUSH, PEN)
     )
@@ -189,10 +201,10 @@ object Scenes {
         resources = "You are at the triage area past decon. Hazmat and two engines on scene. 4 ambulances 10 min out. Hospital 15 min, poison control notified.",
         mix = mapOf(Tag.MINOR to 0.48, Tag.DELAYED to 0.26, Tag.IMMEDIATE to 0.21, Tag.DECEASED to 0.05),
         positions = listOf(
-            "Sitting at the end of the decon line", "Lying on the grass by the parking lot",
-            "Carried out of the fourth floor by fire", "Leaning on a car",
-            "In the stairwell by the exit", "Sitting on the curb with eyes closed",
-            "Lying by the front doors", "Sitting upwind with coworkers"
+            w("Sitting at the end of the decon line"), d("Lying on the grass by the parking lot"),
+            d("Carried out of the fourth floor by fire"), w("Leaning on a car"),
+            d("In the stairwell by the exit"), w("Sitting on the curb with eyes closed"),
+            d("Lying by the front doors"), w("Sitting upwind with coworkers")
         ),
         mechanisms = setOf(CHEM),
         sideMechanisms = setOf(FALL)   // slips and falls while evacuating
@@ -208,9 +220,9 @@ object Scenes {
         resources = "You are first in. Engine on scene, hazmat 15 min out. 2 more ambulances 12 min out. Hospital 20 min.",
         mix = mapOf(Tag.MINOR to 0.50, Tag.DELAYED to 0.27, Tag.IMMEDIATE to 0.19, Tag.DECEASED to 0.04),
         positions = listOf(
-            "Lying on the front lawn", "Sitting on the porch steps", "Carried out of the garage by fire",
-            "Sitting in a lawn chair across the street", "Lying in the hallway by the garage door", "Leaning on the mailbox",
-            "In the backyard by the pool", "Sitting in the driveway"
+            d("Lying on the front lawn"), w("Sitting on the porch steps"), d("Carried out of the garage by fire"),
+            w("Sitting in a lawn chair across the street"), d("Lying in the hallway by the garage door"), w("Leaning on the mailbox"),
+            d("In the backyard by the pool"), w("Sitting in the driveway")
         ),
         mechanisms = setOf(CHEM),
         sideMechanisms = setOf(FALL)
@@ -226,16 +238,19 @@ object Scenes {
         resources = "You are first in. Two engines on scene. 4 ambulances 10 min out. Trauma center 30 min, burn center 40 min.",
         mix = mapOf(Tag.MINOR to 0.40, Tag.DELAYED to 0.28, Tag.IMMEDIATE to 0.24, Tag.DECEASED to 0.08),
         positions = listOf(
-            "Lying by the loading dock", "Sitting on the curb by the gate",
-            "Next to a press machine", "On the catwalk stairs",
-            "Leaning against a truck in the lot", "Lying on the shop floor",
-            "Sitting by the guard shack", "By the emergency shower"
+            d("Lying by the loading dock"), w("Sitting on the curb by the gate"),
+            d("Next to a press machine"), d("On the catwalk stairs"),
+            w("Leaning against a truck in the lot"), d("Lying on the shop floor"),
+            w("Sitting by the guard shack"), d("By the emergency shower")
         ),
         mechanisms = setOf(STRUCK, FALL, PEN),
         options = listOf(
-            SceneOption("Chemical release", setOf(CHEM), "A chemical tank ruptured. Hazmat has a decon line set upwind, and some workers are soaked."),
-            SceneOption("Fire", setOf(FIRE, BLAST), "An explosion started a fire in the mixing building. Fire is knocking it down."),
-            SceneOption("Collapse", setOf(CRUSH), "Part of the warehouse roof and racking came down. Some workers are trapped.")
+            SceneOption("Chemical release", setOf(CHEM), "A chemical tank ruptured. Hazmat has a decon line set upwind, and some workers are soaked.",
+                listOf(w("Sitting at the end of the decon line"))),
+            SceneOption("Fire", setOf(FIRE, BLAST), "An explosion started a fire in the mixing building. Fire is knocking it down.",
+                listOf(d("Brought out of the mixing building by fire"))),
+            SceneOption("Collapse", setOf(CRUSH), "Part of the warehouse roof and racking came down. Some workers are trapped.",
+                listOf(t("Pinned under fallen racking"), t("Trapped under a section of roof")))
         )
     )
 
@@ -249,9 +264,9 @@ object Scenes {
         resources = "You are the first ambulance. Two engines and a truck working the fire. 3 more ambulances 12 min out. Burn center 40 min, trauma center 25 min.",
         mix = mapOf(Tag.MINOR to 0.40, Tag.DELAYED to 0.28, Tag.IMMEDIATE to 0.24, Tag.DECEASED to 0.08),
         positions = listOf(
-            "Lying under a second-floor window", "Carried out the front door by fire", "Sitting on the neighbor's porch",
-            "Lying on the front lawn", "In the back of a police car", "Sitting on the curb",
-            "Lying by the garage", "Found in the upstairs hallway by fire"
+            d("Lying under a second-floor window"), d("Carried out the front door by fire"), w("Sitting on the neighbor's porch"),
+            d("Lying on the front lawn"), w("In the back of a police car"), w("Sitting on the curb"),
+            d("Lying by the garage"), d("Found in the upstairs hallway by fire")
         ),
         mechanisms = setOf(FIRE, FALL),   // burns, smoke, and people who jumped
         sideMechanisms = setOf(STRUCK)
@@ -378,6 +393,19 @@ object PatientGenerator {
         return out
     }
 
+    // Where the patient is found, matched to the patient: walkers can be anywhere but
+    // trapped, non-walkers never somewhere they'd have had to walk to, and a crush
+    // injury always means trapped.
+    private fun position(scene: Scene, tag: Tag, hurts: List<Hurt>, pick: Pick): String {
+        val ok: Set<Where> = when {
+            tag == Tag.MINOR -> setOf(Where.WALKED, Where.DOWN)
+            hurts.any { it.def.type == "Crush" } -> setOf(Where.TRAPPED)
+            else -> setOf(Where.DOWN, Where.TRAPPED)
+        }
+        val fits = scene.positions.filter { it.where in ok }
+        return pick.one(fits.ifEmpty { scene.positions.filter { it.where == Where.DOWN } }).text
+    }
+
     private fun makePatient(scene: Scene, number: Int, tag: Tag, pick: Pick): Patient {
         val age = pick.int(18, 80)   // adults only (Paul, 2026-12-21)
         val male = pick.chance(0.5)
@@ -394,7 +422,7 @@ object PatientGenerator {
         val vitals = vitalsFor(tag, fx, pick)
 
         val seen = buildString {
-            append(pick.one(scene.positions)).append(". ")
+            append(position(scene, tag, hurts, pick)).append(". ")
             append(hurts.joinToString(" ") { words(it.def.seen, it.left) })
             cue(tag, fx, pick)?.let { append(" ").append(fill(it, he, his, him)) }
         }

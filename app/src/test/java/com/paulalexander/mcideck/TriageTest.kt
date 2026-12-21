@@ -159,4 +159,24 @@ class TriageTest {
     @Test fun everyInjuryHasAMechanism() {
         for (d in InjuryLibrary.all) assertTrue(d.name, d.mechanisms.isNotEmpty())
     }
+
+    @Test fun whereFoundMatchesThePatient() {
+        for (scene in variants) for (seed in 1L..10L) for (p in PatientGenerator.generate(scene, 50, seed)) {
+            val pos = scene.positions.filter { p.seen.startsWith(it.text + ".") }.maxBy { it.text.length }
+            val tag = Triage.grade(p).tag
+            val crush = p.details!!.injuryLines.any { it.contains("crush injury") }
+            val msg = "${scene.name}: $tag ${p.seen}"
+            if (tag == Tag.MINOR) assertTrue(msg, pos.where != Where.TRAPPED)
+            else assertTrue(msg, pos.where != Where.WALKED)
+            if (crush && scene.positions.any { it.where == Where.TRAPPED }) assertEquals(msg, Where.TRAPPED, pos.where)
+        }
+    }
+
+    @Test fun everySceneHasPlacesForEveryone() {
+        for (scene in variants) {
+            assertTrue(scene.name, scene.positions.any { it.where == Where.DOWN })
+            assertTrue(scene.name, scene.positions.any { it.where == Where.WALKED })
+            if (Mechanism.CRUSH in scene.mechanisms) assertTrue(scene.name, scene.positions.any { it.where == Where.TRAPPED })
+        }
+    }
 }
